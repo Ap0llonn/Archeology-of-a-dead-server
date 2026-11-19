@@ -1,0 +1,14 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "1.0",
+  "FriendlyName": "Modular Desktop UI",
+  "Description": "Reusable application base, free-floating windows, and data-driven desktop sessions.",
+  "Category": "User Interface",
+  "CanContainContent": true,
+  "EnabledByDefault": false,
+  "Modules": [
+    {"Name": "DesktopUI", "Type": "Runtime", "LoadingPhase": "Default"},
+    {"Name": "DesktopUIEditor", "Type": "Editor", "LoadingPhase": "Default"}
+  ]
+}
