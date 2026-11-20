@@ -6,6 +6,7 @@
 
 class UApplicationBase;
 class UApplicationWidgetBase;
+class UTexture2D;
 
 /** Shared configuration. Each OS creates its own application and widget instances. */
 UCLASS(BlueprintType)
@@ -25,6 +26,9 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Presentation")
 	TSubclassOf<UApplicationWidgetBase> WidgetClass;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Presentation")
+	TObjectPtr<UTexture2D> Icon;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Presentation")
 	bool bDefaultFullscreen = false;

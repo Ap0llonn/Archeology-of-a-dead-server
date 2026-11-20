@@ -5,6 +5,9 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "InvestigationStateSubsystem.h"
+#include "MailApplication.h"
+#include "MailInbox.h"
 #include "Misc/ScopeExit.h"
 #include "UApplicationManager.h"
 #include "UObject/UnrealType.h"
@@ -243,4 +246,31 @@ UApplicationBase* UOperatingSystemComponent::FindApplication(FName AppId) const
 FName UOperatingSystemComponent::GetActiveApplicationId() const
 {
 	return ApplicationManager ? ApplicationManager->GetActiveApplicationId() : NAME_None;
+}
+
+TArray<UApplicationDefinition*> UOperatingSystemComponent::GetInstalledApplications() const
+{
+	TArray<UApplicationDefinition*> Installed;
+	for (UApplicationDefinition* Definition : ApplicationDefinitions)
+	{
+		if (IsValid(Definition) && !Definition->AppId.IsNone())
+		{
+			Installed.Add(Definition);
+		}
+	}
+	return Installed;
+}
+
+int32 UOperatingSystemComponent::GetUnreadMailCount() const
+{
+	for (const UApplicationDefinition* Definition : GetInstalledApplications())
+	{
+		if (Definition->ApplicationClass && Definition->ApplicationClass->IsChildOf<UMailApplication>())
+		{
+			const UMailApplication* MailDefaults = Definition->ApplicationClass->GetDefaultObject<UMailApplication>();
+			return MailInbox::CountUnread(MailInbox::BuildFor(MailDefaults->MailTable.LoadSynchronous(), ComputerId,
+				UInvestigationStateSubsystem::Get(this)));
+		}
+	}
+	return 0;
 }

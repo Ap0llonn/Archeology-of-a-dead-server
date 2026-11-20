@@ -1,5 +1,12 @@
 #include "UApplicationBase.h"
 
+#include "OperatingSystemComponent.h"
+
+UOperatingSystemComponent* UApplicationBase::GetOperatingSystem() const
+{
+	return GetTypedOuter<UOperatingSystemComponent>();
+}
+
 void UApplicationBase::TransitionTo(ESimApplicationState NewState)
 {
 	const ESimApplicationState PreviousState = ApplicationState;

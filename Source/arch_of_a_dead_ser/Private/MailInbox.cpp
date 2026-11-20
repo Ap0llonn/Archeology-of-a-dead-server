@@ -2,6 +2,7 @@
 
 #include "Algo/Count.h"
 #include "Engine/DataTable.h"
+#include "InvestigationStateSubsystem.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogMailInbox, Log, All);
 
@@ -52,4 +53,14 @@ TArray<FMailListItem> MailInbox::Build(const UDataTable* Table, const FGameplayT
 int32 MailInbox::CountUnread(const TArray<FMailListItem>& Inbox)
 {
 	return Algo::CountIf(Inbox, [](const FMailListItem& Item) { return !Item.bRead; });
+}
+
+TArray<FMailListItem> MailInbox::BuildFor(const UDataTable* Table, const FGameplayTag& ComputerId,
+	const UInvestigationStateSubsystem* State)
+{
+	static const FGameplayTagContainer NoTags;
+	return Build(Table, ComputerId, State ? State->GetTags() : NoTags, [State, &ComputerId](FName MailId)
+	{
+		return State && State->IsMailRead(ComputerId, MailId);
+	});
 }

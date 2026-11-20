@@ -1,0 +1,122 @@
+#include "MailApplication.h"
+
+#include "Engine/DataTable.h"
+#include "InvestigationStateSubsystem.h"
+#include "MailInbox.h"
+#include "OperatingSystemComponent.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogMailApp, Log, All);
+
+void UMailApplication::Initialize_Implementation()
+{
+	const UOperatingSystemComponent* OS = GetOperatingSystem();
+	if (!OS || !OS->ComputerId.IsValid())
+	{
+		UE_LOG(LogMailApp, Warning, TEXT("Mail launched on %s without a ComputerId; inbox will be empty."),
+			*GetNameSafe(OS ? OS->GetOwner() : nullptr));
+	}
+	Bind(MailTable.LoadSynchronous(), OS ? OS->ComputerId : FGameplayTag(), UInvestigationStateSubsystem::Get(OS));
+}
+
+void UMailApplication::OnClosing_Implementation()
+{
+	Unbind();
+}
+
+void UMailApplication::InitializeForTest(UDataTable* Table, FGameplayTag InComputerId, UInvestigationStateSubsystem* InState)
+{
+	Bind(Table, InComputerId, InState);
+}
+
+void UMailApplication::Bind(UDataTable* Table, FGameplayTag InComputerId, UInvestigationStateSubsystem* InState)
+{
+	Unbind();
+	LoadedTable = Table;
+	ComputerId = InComputerId;
+	State = InState;
+	if (State)
+	{
+		TagAddedHandle = State->OnTagAddedNative.AddUObject(this, &ThisClass::HandleTagAdded);
+		MailReadHandle = State->OnMailReadNative.AddUObject(this, &ThisClass::HandleMailRead);
+	}
+	KnownMailIds = CurrentMailIds();
+}
+
+void UMailApplication::Unbind()
+{
+	if (State)
+	{
+		State->OnTagAddedNative.Remove(TagAddedHandle);
+		State->OnMailReadNative.Remove(MailReadHandle);
+	}
+	TagAddedHandle.Reset();
+	MailReadHandle.Reset();
+}
+
+TArray<FMailListItem> UMailApplication::GetInbox() const
+{
+	return MailInbox::BuildFor(LoadedTable, ComputerId, State);
+}
+
+bool UMailApplication::GetMail(FName MailId, FMailEntry& OutEntry) const
+{
+	if (!LoadedTable || !CurrentMailIds().Contains(MailId))
+	{
+		return false;
+	}
+	const FMailEntry* Entry = LoadedTable->FindRow<FMailEntry>(MailId, TEXT("UMailApplication::GetMail"), false);
+	if (!Entry)
+	{
+		return false;
+	}
+	OutEntry = *Entry;
+	return true;
+}
+
+void UMailApplication::OpenMail(FName MailId)
+{
+	if (State && CurrentMailIds().Contains(MailId))
+	{
+		// Broadcast happens through HandleMailRead on the first read.
+		State->MarkMailRead(ComputerId, MailId);
+	}
+}
+
+int32 UMailApplication::GetUnreadCount() const
+{
+	return MailInbox::CountUnread(GetInbox());
+}
+
+void UMailApplication::HandleTagAdded(FGameplayTag Tag)
+{
+	TSet<FName> Now = CurrentMailIds();
+	if (Now.Num() != KnownMailIds.Num() || !Now.Includes(KnownMailIds))
+	{
+		KnownMailIds = MoveTemp(Now);
+		BroadcastChanged();
+	}
+}
+
+void UMailApplication::HandleMailRead(FGameplayTag ReadComputerId, FName MailId)
+{
+	if (ReadComputerId == ComputerId)
+	{
+		BroadcastChanged();
+	}
+}
+
+void UMailApplication::BroadcastChanged()
+{
+	OnInboxChangedNative.Broadcast();
+	OnInboxChanged.Broadcast();
+}
+
+TSet<FName> UMailApplication::CurrentMailIds() const
+{
+	TSet<FName> Ids;
+	for (const FMailListItem& Item : GetInbox())
+	{
+		Ids.Add(Item.MailId);
+	}
+	return Ids;
+}

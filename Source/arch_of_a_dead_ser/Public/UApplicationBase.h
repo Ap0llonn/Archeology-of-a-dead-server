@@ -12,6 +12,8 @@ enum class ESimApplicationState : uint8
 	Active
 };
 
+class UOperatingSystemComponent;
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FSimApplicationStateChanged,
 	ESimApplicationState, PreviousState, ESimApplicationState, NewState);
 
@@ -23,6 +25,10 @@ class ARCH_OF_A_DEAD_SER_API UApplicationBase : public UObject
 public:
 	FName GetApplicationId() const { return ApplicationId; }
 	ESimApplicationState GetApplicationState() const { return ApplicationState; }
+
+	/** The OS this application instance runs on. */
+	UFUNCTION(BlueprintPure, Category = "Application")
+	UOperatingSystemComponent* GetOperatingSystem() const;
 
 	UPROPERTY(BlueprintAssignable, Category = "Application")
 	FSimApplicationStateChanged OnStateChanged;

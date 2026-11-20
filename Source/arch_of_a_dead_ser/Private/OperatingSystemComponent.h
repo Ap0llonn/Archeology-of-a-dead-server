@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "GameplayTagContainer.h"
 #include "OperatingSystemComponent.generated.h"
 
 class APlayerController;
@@ -31,6 +32,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Operating System")
 	TArray<TObjectPtr<UApplicationDefinition>> ApplicationDefinitions;
+
+	/** Identifies this computer for per-computer content such as mail. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Operating System", meta = (Categories = "Computer"))
+	FGameplayTag ComputerId;
 
 	/** Disable this to start a session explicitly for the player interacting with this computer. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Operating System")
@@ -77,6 +82,14 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "Operating System")
 	FOperatingSystemApplicationsChanged OnApplicationsChanged;
+
+	/** Valid installed application definitions, in configured order. Available in any session state. */
+	UFUNCTION(BlueprintPure, Category = "Operating System")
+	TArray<UApplicationDefinition*> GetInstalledApplications() const;
+
+	/** Unread mail for this computer, computed without the Mail app running. 0 when Mail isn't installed. */
+	UFUNCTION(BlueprintPure, Category = "Operating System|Mail")
+	int32 GetUnreadMailCount() const;
 
 protected:
 	virtual void BeginPlay() override;
