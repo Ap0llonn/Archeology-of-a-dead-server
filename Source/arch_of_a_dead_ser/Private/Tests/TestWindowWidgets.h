@@ -16,6 +16,11 @@ class UTestWindowFrame : public UWindowFrameWidget
 {
 	GENERATED_BODY()
 
+public:
+	void StartDragForTest() { bDragging = true; }
+	bool IsDraggingForTest() const { return bDragging; }
+	void LoseCaptureForTest() { NativeOnMouseCaptureLost(FCaptureLostEvent(0, 0)); }
+
 protected:
 	virtual void NativeOnInitialized() override
 	{

@@ -83,6 +83,13 @@ FReply UWindowFrameWidget::NativeOnMouseButtonUp(const FGeometry& Geometry, cons
 	return Super::NativeOnMouseButtonUp(Geometry, MouseEvent);
 }
 
+void UWindowFrameWidget::NativeOnMouseCaptureLost(const FCaptureLostEvent& CaptureLostEvent)
+{
+	// Esc mid-drag, alt-tab or a focus steal: never keep following the cursor without a held button.
+	bDragging = false;
+	Super::NativeOnMouseCaptureLost(CaptureLostEvent);
+}
+
 bool UWindowFrameWidget::GetLayerPoint(const FPointerEvent& MouseEvent, FVector2D& OutPoint, FVector2D& OutLayerSize) const
 {
 	const UCanvasPanelSlot* CanvasSlot = Cast<UCanvasPanelSlot>(Slot);

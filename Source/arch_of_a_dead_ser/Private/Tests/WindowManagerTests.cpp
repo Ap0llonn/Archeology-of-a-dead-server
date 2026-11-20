@@ -62,4 +62,16 @@ bool FWindowHostSwapTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWindowCaptureLostEndsDragTest, "ArchDeadServer.Windows.CaptureLostEndsDrag", WindowTests::Flags)
+bool FWindowCaptureLostEndsDragTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	ON_SCOPE_EXIT { World->DestroyWorld(false); };
+	UTestWindowFrame* Frame = CreateWidget<UTestWindowFrame>(World, UTestWindowFrame::StaticClass());
+	Frame->StartDragForTest();
+	Frame->LoseCaptureForTest();
+	TestFalse(TEXT("Losing mouse capture ends the drag"), Frame->IsDraggingForTest());
+	return true;
+}
+
 #endif
