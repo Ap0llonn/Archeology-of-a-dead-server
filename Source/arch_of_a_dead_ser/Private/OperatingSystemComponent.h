@@ -1,0 +1,101 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "OperatingSystemComponent.generated.h"
+
+class APlayerController;
+class UApplicationBase;
+class UApplicationDefinition;
+class UApplicationManager;
+class UWindowManager;
+
+UENUM(BlueprintType)
+enum class EComputerSessionState : uint8
+{
+	Off,
+	Locked,
+	SignedIn
+};
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOperatingSystemApplicationsChanged);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FComputerSessionChanged);
+
+UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
+class ARCH_OF_A_DEAD_SER_API UOperatingSystemComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UOperatingSystemComponent();
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Operating System")
+	TArray<TObjectPtr<UApplicationDefinition>> ApplicationDefinitions;
+
+	/** Disable this to start a session explicitly for the player interacting with this computer. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Operating System")
+	bool bStartOnBeginPlay = true;
+
+	/** In-game puzzle password. When empty on an existing BP_ComputerScreen, use its LoginPassword. */
+	UPROPERTY(EditAnywhere, Category = "Operating System|Login")
+	FString LoginPassword;
+
+	/** With no explicit player, use the owning player controller or the first local player. */
+	UFUNCTION(BlueprintCallable, Category = "Operating System")
+	void StartOS(APlayerController* Player = nullptr);
+
+	UFUNCTION(BlueprintCallable, Category = "Operating System")
+	void ShutdownOS();
+
+	UFUNCTION(BlueprintCallable, Category = "Operating System|Login")
+	bool TryLogin(const FString& EnteredPassword);
+
+	UFUNCTION(BlueprintCallable, Category = "Operating System|Login")
+	void LogOut();
+
+	UFUNCTION(BlueprintPure, Category = "Operating System|Login")
+	EComputerSessionState GetSessionState() const { return SessionState; }
+
+	UPROPERTY(BlueprintAssignable, Category = "Operating System|Login")
+	FComputerSessionChanged OnSessionStateChanged;
+
+	/** Launch a new instance or bring its existing window to the front. */
+	UFUNCTION(BlueprintCallable, Category = "Operating System")
+	bool LaunchApplication(FName AppId);
+
+	UFUNCTION(BlueprintCallable, Category = "Operating System")
+	bool CloseApplication(FName AppId);
+
+	UFUNCTION(BlueprintPure, Category = "Operating System")
+	bool IsRunning() const { return SessionState != EComputerSessionState::Off; }
+
+	UFUNCTION(BlueprintPure, Category = "Operating System")
+	UApplicationBase* FindApplication(FName AppId) const;
+
+	UFUNCTION(BlueprintPure, Category = "Operating System")
+	FName GetActiveApplicationId() const;
+
+	UPROPERTY(BlueprintAssignable, Category = "Operating System")
+	FOperatingSystemApplicationsChanged OnApplicationsChanged;
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+private:
+	UPROPERTY(Transient)
+	TObjectPtr<UApplicationManager> ApplicationManager;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UWindowManager> WindowManager;
+
+	TWeakObjectPtr<APlayerController> SessionPlayer;
+	EComputerSessionState SessionState = EComputerSessionState::Off;
+	bool bChangingApplications = false;
+	bool bShutdownRequested = false;
+	bool bLogoutRequested = false;
+
+	APlayerController* ResolvePlayer() const;
+	void RequestWindowActivation(FName AppId);
+	void FinishApplicationOperation();
+};
