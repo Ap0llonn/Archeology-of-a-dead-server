@@ -10,6 +10,8 @@ class UApplicationBase;
 class UApplicationDefinition;
 class UApplicationManager;
 class UWindowManager;
+class UCanvasPanel;
+class UWindowFrameWidget;
 
 UENUM(BlueprintType)
 enum class EComputerSessionState : uint8
@@ -36,6 +38,14 @@ public:
 	/** Identifies this computer for per-computer content such as mail. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Operating System", meta = (Categories = "Computer"))
 	FGameplayTag ComputerId;
+
+	/** Widget class wrapping every app window (title bar, close button, content). */
+	UPROPERTY(EditAnywhere, Category = "Operating System")
+	TSubclassOf<UWindowFrameWidget> WindowFrameClass;
+
+	/** The OS screen calls this with its window layer on construct, and with null on destruct. */
+	UFUNCTION(BlueprintCallable, Category = "Operating System")
+	void SetWindowHost(UCanvasPanel* Host);
 
 	/** Disable this to start a session explicitly for the player interacting with this computer. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Operating System")
@@ -101,6 +111,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UWindowManager> WindowManager;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCanvasPanel> WindowHost;
 
 	TWeakObjectPtr<APlayerController> SessionPlayer;
 	EComputerSessionState SessionState = EComputerSessionState::Off;

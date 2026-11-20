@@ -50,6 +50,9 @@ void UOperatingSystemComponent::StartOS(APlayerController* Player)
 	ApplicationManager = NewObject<UApplicationManager>(this);
 	WindowManager = NewObject<UWindowManager>(this);
 	WindowManager->OnActivationRequested.BindUObject(this, &ThisClass::RequestWindowActivation);
+	WindowManager->OnCloseRequested.BindWeakLambda(this, [this](FName AppId) { CloseApplication(AppId); });
+	WindowManager->FrameClass = WindowFrameClass;
+	WindowManager->SetHost(WindowHost);
 
 	for (UApplicationDefinition* Definition : ApplicationDefinitions)
 	{
@@ -228,7 +231,6 @@ void UOperatingSystemComponent::ShutdownOS()
 	SessionState = EComputerSessionState::Off;
 	bShutdownRequested = false;
 	bLogoutRequested = false;
-	WindowManager->OnActivationRequested.Unbind();
 	WindowManager->Shutdown();
 	ApplicationManager->Shutdown();
 	WindowManager = nullptr;
@@ -273,4 +275,13 @@ int32 UOperatingSystemComponent::GetUnreadMailCount() const
 		}
 	}
 	return 0;
+}
+
+void UOperatingSystemComponent::SetWindowHost(UCanvasPanel* Host)
+{
+	WindowHost = Host;
+	if (WindowManager)
+	{
+		WindowManager->SetHost(Host);
+	}
 }
