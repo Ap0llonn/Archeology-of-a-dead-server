@@ -412,8 +412,11 @@ void UMonitoringSubsystem::RedrawNoise(FServer& Server) const
 	for (const EServerMetric Metric : AllMetrics)
 	{
 		const int32 Index = static_cast<int32>(Metric);
+		const float Target = Server.Row.GetTarget(Metric);
+		// Uptime noise scales with the headroom below 100 so a 99.98% target stays near 100.
+		const float Scale = Metric == EServerMetric::Uptime ? FMath::Max(100.f - Target, 0.f) : Target;
 		Server.Noise[Index] = Percent > 0.f
-			? Server.Row.GetTarget(Metric) * Server.Random.FRandRange(-Percent, Percent) / 100.f
+			? Scale * Server.Random.FRandRange(-Percent, Percent) / 100.f
 			: 0.f;
 	}
 }

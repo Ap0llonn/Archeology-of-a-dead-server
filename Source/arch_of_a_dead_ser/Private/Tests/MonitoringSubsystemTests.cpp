@@ -206,6 +206,31 @@ bool FMonitoringNoiseClampTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMonitoringUptimeNoiseHeadroomTest, "ArchDeadServer.Monitoring.UptimeNoiseScalesWithHeadroom", MonitoringSubsystemTests::Flags)
+bool FMonitoringUptimeNoiseHeadroomTest::RunTest(const FString& Parameters)
+{
+	using namespace MonitoringSubsystemTests;
+	using namespace MonitoringTestData;
+	UDataTable* Table = NewObject<UDataTable>();
+	Table->RowStruct = FServerStateRow::StaticStruct();
+	AddState(Table, TEXT("Steady_Start"), TEXT("steady"), 0, nullptr, 0, EServerStatus::Healthy, 99.98f, 1.f, 10.f, 99.f)->NoisePercent = 3.f;
+	FFixture F(Table);
+	F.Monitoring->AdvanceForTest(100.f);
+	const TArray<float> Uptime = F.Monitoring->GetHistory(TEXT("steady"), EServerMetric::Uptime);
+	// Uptime noise amplitude = (100 - 99.98) * 3% = 0.0006.
+	constexpr float HeadroomTolerance = 0.001f;
+	const float Lowest = 99.98f - 0.0006f - HeadroomTolerance;
+	for (int32 Index = Uptime.Num() - 100; Index < Uptime.Num(); ++Index)
+	{
+		if (Uptime[Index] < Lowest || Uptime[Index] > 100.f)
+		{
+			AddError(FString::Printf(TEXT("Uptime sample %d = %f outside [%f, 100]"), Index, Uptime[Index], Lowest));
+			break;
+		}
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMonitoringNullTableTest, "ArchDeadServer.Monitoring.NullTableNoServers", MonitoringSubsystemTests::Flags)
 bool FMonitoringNullTableTest::RunTest(const FString& Parameters)
 {
