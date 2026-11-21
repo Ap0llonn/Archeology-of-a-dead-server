@@ -8,6 +8,7 @@
 #include "InvestigationStateSubsystem.h"
 #include "MailApplication.h"
 #include "MailInbox.h"
+#include "MonitoringApplication.h"
 #include "Misc/ScopeExit.h"
 #include "UApplicationManager.h"
 #include "UObject/UnrealType.h"
@@ -273,6 +274,28 @@ int32 UOperatingSystemComponent::GetUnreadMailCount() const
 			return MailInbox::CountUnread(MailInbox::BuildFor(MailDefaults->MailTable.LoadSynchronous(), ComputerId,
 				UInvestigationStateSubsystem::Get(this)));
 		}
+	}
+	return 0;
+}
+
+int32 UOperatingSystemComponent::GetAppBadgeCount(FName AppId) const
+{
+	for (const UApplicationDefinition* Definition : GetInstalledApplications())
+	{
+		if (Definition->AppId != AppId || !Definition->ApplicationClass)
+		{
+			continue;
+		}
+		if (Definition->ApplicationClass->IsChildOf<UMailApplication>())
+		{
+			return GetUnreadMailCount();
+		}
+		if (Definition->ApplicationClass->IsChildOf<UMonitoringApplication>())
+		{
+			const UMonitoringSubsystem* Monitoring = UMonitoringSubsystem::Get(this);
+			return Monitoring ? Monitoring->GetUnacknowledgedAlertCount() : 0;
+		}
+		return 0;
 	}
 	return 0;
 }

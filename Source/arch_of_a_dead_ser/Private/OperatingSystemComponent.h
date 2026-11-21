@@ -101,6 +101,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Operating System|Mail")
 	int32 GetUnreadMailCount() const;
 
+	/** Desktop badge number for an installed app: unread mail for Mail, unacknowledged alerts for Monitoring, else 0. */
+	UFUNCTION(BlueprintPure, Category = "Operating System")
+	int32 GetAppBadgeCount(FName AppId) const;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

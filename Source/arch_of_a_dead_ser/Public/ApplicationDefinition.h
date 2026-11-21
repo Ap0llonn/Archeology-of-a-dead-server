@@ -30,6 +30,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Presentation")
 	TObjectPtr<UTexture2D> Icon;
 
+	/** Color of the desktop icon's notification badge. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Presentation")
+	FLinearColor BadgeColor = FLinearColor(0.10f, 0.75f, 0.65f, 1.f);
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Presentation")
 	bool bDefaultFullscreen = false;
 
