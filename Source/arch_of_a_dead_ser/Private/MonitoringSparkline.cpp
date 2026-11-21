@@ -32,10 +32,13 @@ namespace MonitoringSparkline
 		const float Range = Max - Min;
 
 		const double Denominator = FMath::Max(Capacity - 1, 1);
+		// 1.5 px vertical padding so a line at the min or max is not half-clipped; shrinks for tiny heights.
+		const double Pad = FMath::Min(1.5, FMath::Max(Size.Y, 0.0) * 0.25);
+		const double DrawHeight = FMath::Max(Size.Y - 2.0 * Pad, 0.0);
 		auto PointAt = [&](int32 Index, float Value)
 		{
 			const double X = Size.X * double(Capacity - N + Index) / Denominator;
-			const double Y = Size.Y * (1.0 - double(Value - Min) / Range);
+			const double Y = Pad + DrawHeight * (1.0 - double(Value - Min) / Range);
 			return FVector2D(X, Y);
 		};
 

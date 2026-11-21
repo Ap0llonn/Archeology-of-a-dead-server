@@ -105,4 +105,33 @@ bool FMonitoringSparklineDegenerateTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMonitoringSparklinePaddingTest, "ArchDeadServer.Monitoring.SparklineVerticalPadding", MonitoringFormatTests::Flags)
+bool FMonitoringSparklinePaddingTest::RunTest(const FString& Parameters)
+{
+	// Flat series sits at the minimum: it must stay 1.5 px above the bottom edge.
+	MonitoringSparkline::FSparklinePaths P = MonitoringSparkline::ComputePaths({3.f, 3.f}, 2, FVector2D(100, 24), 5.f);
+	if (TestEqual(TEXT("flat solid"), P.Solid.Num(), 1) && TestEqual(TEXT("flat points"), P.Solid[0].Num(), 2))
+	{
+		TestEqual(TEXT("flat y padded from bottom"), P.Solid[0][0].Y, 22.5);
+	}
+
+	// Full range maps into [1.5, Size.Y - 1.5].
+	P = MonitoringSparkline::ComputePaths({0.f, 10.f}, 2, FVector2D(100, 24), 5.f);
+	if (TestEqual(TEXT("range solid"), P.Solid.Num(), 1) && TestEqual(TEXT("range points"), P.Solid[0].Num(), 2))
+	{
+		TestEqual(TEXT("min y"), P.Solid[0][0].Y, 22.5);
+		TestEqual(TEXT("max y"), P.Solid[0][1].Y, 1.5);
+	}
+
+	// Tiny height: padding never inverts the mapping and stays inside the box.
+	P = MonitoringSparkline::ComputePaths({0.f, 10.f}, 2, FVector2D(100, 2), 5.f);
+	if (TestEqual(TEXT("tiny solid"), P.Solid.Num(), 1) && TestEqual(TEXT("tiny points"), P.Solid[0].Num(), 2))
+	{
+		TestTrue(TEXT("tiny min in box"), P.Solid[0][0].Y >= 0.0 && P.Solid[0][0].Y <= 2.0);
+		TestTrue(TEXT("tiny max in box"), P.Solid[0][1].Y >= 0.0 && P.Solid[0][1].Y <= 2.0);
+		TestTrue(TEXT("tiny not inverted"), P.Solid[0][1].Y <= P.Solid[0][0].Y);
+	}
+	return true;
+}
+
 #endif
