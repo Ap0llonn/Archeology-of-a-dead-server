@@ -1,5 +1,7 @@
 #include "InvestigationStateSubsystem.h"
 
+#include "ContentTypes.h"
+
 #include "Engine/GameInstance.h"
 #include "GameplayTagContainer.h"
 #include "Misc/AutomationTest.h"
@@ -36,20 +38,20 @@ bool FInvestigationAddTagTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FInvestigationMarkMailReadTest, "ArchDeadServer.Investigation.MarkMailRead", InvestigationTests::Flags)
-bool FInvestigationMarkMailReadTest::RunTest(const FString& Parameters)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FInvestigationMarkContentReadTest, "ArchDeadServer.Investigation.MarkContentRead", InvestigationTests::Flags)
+bool FInvestigationMarkContentReadTest::RunTest(const FString& Parameters)
 {
 	using namespace InvestigationTests;
 	UInvestigationStateSubsystem* State = InvestigationTests::MakeState();
 	int32 Fired = 0;
-	State->OnMailReadNative.AddLambda([&Fired](FGameplayTag, FName) { ++Fired; });
+	State->OnContentReadNative.AddLambda([&Fired](FName, FName, FGameplayTag) { ++Fired; });
 
 	const FGameplayTag Dave = Tag(TEXT("Computer.Dave"));
-	TestFalse(TEXT("Unread at start"), State->IsMailRead(Dave, TEXT("StrangeNoises")));
-	TestTrue(TEXT("First read returns true"), State->MarkMailRead(Dave, TEXT("StrangeNoises")));
-	TestTrue(TEXT("Read afterwards"), State->IsMailRead(Dave, TEXT("StrangeNoises")));
-	TestFalse(TEXT("Second read returns false"), State->MarkMailRead(Dave, TEXT("StrangeNoises")));
-	TestEqual(TEXT("OnMailRead fired once"), Fired, 1);
+	TestFalse(TEXT("Unread at start"), State->IsContentRead(ContentTypes::Mail, TEXT("StrangeNoises"), Dave));
+	TestTrue(TEXT("First read returns true"), State->MarkContentRead(ContentTypes::Mail, TEXT("StrangeNoises"), Dave));
+	TestTrue(TEXT("Read afterwards"), State->IsContentRead(ContentTypes::Mail, TEXT("StrangeNoises"), Dave));
+	TestFalse(TEXT("Second read returns false"), State->MarkContentRead(ContentTypes::Mail, TEXT("StrangeNoises"), Dave));
+	TestEqual(TEXT("OnContentRead fired once"), Fired, 1);
 	return true;
 }
 
@@ -59,14 +61,30 @@ bool FInvestigationReadStatePerComputerTest::RunTest(const FString& Parameters)
 	using namespace InvestigationTests;
 	UInvestigationStateSubsystem* State = InvestigationTests::MakeState();
 	int32 Fired = 0;
-	State->OnMailReadNative.AddLambda([&Fired](FGameplayTag, FName) { ++Fired; });
+	State->OnContentReadNative.AddLambda([&Fired](FName, FName, FGameplayTag) { ++Fired; });
 
 	const FGameplayTag Dave = Tag(TEXT("Computer.Dave"));
 	const FGameplayTag Other = Tag(TEXT("Computer.Test.Other"));
-	State->MarkMailRead(Dave, TEXT("MissingPersonnel"));
-	TestFalse(TEXT("Other computer still unread"), State->IsMailRead(Other, TEXT("MissingPersonnel")));
-	TestTrue(TEXT("First read on other computer"), State->MarkMailRead(Other, TEXT("MissingPersonnel")));
-	TestEqual(TEXT("OnMailRead fired once per computer"), Fired, 2);
+	State->MarkContentRead(ContentTypes::Mail, TEXT("MissingPersonnel"), Dave);
+	TestFalse(TEXT("Other computer still unread"), State->IsContentRead(ContentTypes::Mail, TEXT("MissingPersonnel"), Other));
+	TestTrue(TEXT("First read on other computer"), State->MarkContentRead(ContentTypes::Mail, TEXT("MissingPersonnel"), Other));
+	TestEqual(TEXT("OnContentRead fired once per computer"), Fired, 2);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FInvestigationGlobalTypedReadTest, "ArchDeadServer.Investigation.GlobalAndTypedReadState", InvestigationTests::Flags)
+bool FInvestigationGlobalTypedReadTest::RunTest(const FString& Parameters)
+{
+	UInvestigationStateSubsystem* State = InvestigationTests::MakeState();
+	int32 Fired = 0;
+	FName LastType;
+	State->OnContentReadNative.AddLambda([&](FName Type, FName, FGameplayTag) { ++Fired; LastType = Type; });
+
+	TestTrue(TEXT("First global wiki read"), State->MarkContentRead(ContentTypes::Wiki, TEXT("Home"), FGameplayTag()));
+	TestTrue(TEXT("Global wiki read recorded"), State->IsContentRead(ContentTypes::Wiki, TEXT("Home"), FGameplayTag()));
+	TestFalse(TEXT("Types are independent"), State->IsContentRead(ContentTypes::Mail, TEXT("Home"), FGameplayTag()));
+	TestEqual(TEXT("Event fired once"), Fired, 1);
+	TestEqual(TEXT("Event carries the type"), LastType, ContentTypes::Wiki);
 	return true;
 }
 

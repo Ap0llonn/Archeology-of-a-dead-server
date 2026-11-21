@@ -30,27 +30,32 @@ bool UInvestigationStateSubsystem::HasTag(FGameplayTag Tag) const
 	return Tag.IsValid() && ReachedTags.HasTagExact(Tag);
 }
 
-bool UInvestigationStateSubsystem::MarkMailRead(FGameplayTag ComputerId, FName MailId)
+FName UInvestigationStateSubsystem::MakeKey(FName ContentType, FName ContentId)
 {
-	if (!ComputerId.IsValid() || MailId.IsNone())
+	return FName(*FString::Printf(TEXT("%s/%s"), *ContentType.ToString(), *ContentId.ToString()));
+}
+
+bool UInvestigationStateSubsystem::MarkContentRead(FName ContentType, FName ContentId, FGameplayTag ComputerId)
+{
+	if (ContentType.IsNone() || ContentId.IsNone())
 	{
 		return false;
 	}
 	bool bAlreadyRead = false;
-	ReadMail.FindOrAdd(ComputerId).MailIds.Add(MailId, &bAlreadyRead);
+	ReadContent.FindOrAdd(ComputerId).Keys.Add(MakeKey(ContentType, ContentId), &bAlreadyRead);
 	if (bAlreadyRead)
 	{
 		return false;
 	}
-	OnMailReadNative.Broadcast(ComputerId, MailId);
-	OnMailRead.Broadcast(ComputerId, MailId);
+	OnContentReadNative.Broadcast(ContentType, ContentId, ComputerId);
+	OnContentRead.Broadcast(ContentType, ContentId, ComputerId);
 	return true;
 }
 
-bool UInvestigationStateSubsystem::IsMailRead(FGameplayTag ComputerId, FName MailId) const
+bool UInvestigationStateSubsystem::IsContentRead(FName ContentType, FName ContentId, FGameplayTag ComputerId) const
 {
-	const FMailReadSet* Read = ReadMail.Find(ComputerId);
-	return Read && Read->MailIds.Contains(MailId);
+	const FContentReadSet* Read = ReadContent.Find(ComputerId);
+	return Read && Read->Keys.Contains(MakeKey(ContentType, ContentId));
 }
 
 static FAutoConsoleCommandWithWorldAndArgs GInvestigationAddTagCommand(

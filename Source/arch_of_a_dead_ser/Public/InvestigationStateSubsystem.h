@@ -6,20 +6,21 @@
 #include "InvestigationStateSubsystem.generated.h"
 
 USTRUCT()
-struct FMailReadSet
+struct FContentReadSet
 {
 	GENERATED_BODY()
 
+	/** "Type/Id" keys. */
 	UPROPERTY()
-	TSet<FName> MailIds;
+	TSet<FName> Keys;
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FInvestigationTagAdded, FGameplayTag, Tag);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FInvestigationMailRead, FGameplayTag, ComputerId, FName, MailId);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FInvestigationContentRead, FName, ContentType, FName, ContentId, FGameplayTag, ComputerId);
 DECLARE_MULTICAST_DELEGATE_OneParam(FInvestigationTagAddedNative, FGameplayTag);
-DECLARE_MULTICAST_DELEGATE_TwoParams(FInvestigationMailReadNative, FGameplayTag, FName);
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FInvestigationContentReadNative, FName, FName, FGameplayTag);
 
-/** Game-wide investigation progress: story tags reached and mail read per computer. */
+/** Game-wide investigation progress: story tags reached and content read (per computer or global). */
 UCLASS()
 class ARCH_OF_A_DEAD_SER_API UInvestigationStateSubsystem : public UGameInstanceSubsystem
 {
@@ -38,27 +39,30 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Investigation")
 	const FGameplayTagContainer& GetTags() const { return ReachedTags; }
 
-	/** Returns true only on the first read of this mail on this computer. */
-	UFUNCTION(BlueprintCallable, Category = "Investigation|Mail")
-	bool MarkMailRead(FGameplayTag ComputerId, FName MailId);
+	/** Returns true only on the first read. An invalid ComputerId records the read globally. */
+	UFUNCTION(BlueprintCallable, Category = "Investigation|Content")
+	bool MarkContentRead(FName ContentType, FName ContentId, FGameplayTag ComputerId);
 
-	UFUNCTION(BlueprintPure, Category = "Investigation|Mail")
-	bool IsMailRead(FGameplayTag ComputerId, FName MailId) const;
+	UFUNCTION(BlueprintPure, Category = "Investigation|Content")
+	bool IsContentRead(FName ContentType, FName ContentId, FGameplayTag ComputerId) const;
 
 	UPROPERTY(BlueprintAssignable, Category = "Investigation")
 	FInvestigationTagAdded OnTagAdded;
 
-	UPROPERTY(BlueprintAssignable, Category = "Investigation|Mail")
-	FInvestigationMailRead OnMailRead;
+	UPROPERTY(BlueprintAssignable, Category = "Investigation|Content")
+	FInvestigationContentRead OnContentRead;
 
 	/** Native mirrors of the events above, for C++ listeners. */
 	FInvestigationTagAddedNative OnTagAddedNative;
-	FInvestigationMailReadNative OnMailReadNative;
+	FInvestigationContentReadNative OnContentReadNative;
 
 private:
 	UPROPERTY()
 	FGameplayTagContainer ReachedTags;
 
+	/** Keyed by computer; the empty tag is the global bucket. */
 	UPROPERTY()
-	TMap<FGameplayTag, FMailReadSet> ReadMail;
+	TMap<FGameplayTag, FContentReadSet> ReadContent;
+
+	static FName MakeKey(FName ContentType, FName ContentId);
 };

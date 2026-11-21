@@ -16,13 +16,14 @@ namespace MailTestData
 		FMailEntry Entry;
 		Entry.Subject = FText::FromName(RowName);
 		Entry.SortOrder = SortOrder;
+		Entry.Availability.Scope = EContentScope::ListedComputers;
 		for (const TCHAR* ComputerTag : ComputerTags)
 		{
-			Entry.ComputerIds.AddTag(Tag(ComputerTag));
+			Entry.Availability.ComputerIds.AddTag(Tag(ComputerTag));
 		}
 		if (ArrivalTag)
 		{
-			Entry.ArrivalTag = Tag(ArrivalTag);
+			Entry.Availability.ArrivalTag = Tag(ArrivalTag);
 		}
 		Table->AddRow(RowName, Entry);
 	}

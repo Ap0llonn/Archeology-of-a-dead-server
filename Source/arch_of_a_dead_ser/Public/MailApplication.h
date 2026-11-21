@@ -64,7 +64,7 @@ private:
 	void Bind(UDataTable* Table, FGameplayTag InComputerId, UInvestigationStateSubsystem* InState);
 	void Unbind();
 	void HandleTagAdded(FGameplayTag Tag);
-	void HandleMailRead(FGameplayTag ReadComputerId, FName MailId);
+	void HandleContentRead(FName ContentType, FName ContentId, FGameplayTag ReadComputerId);
 	void BroadcastChanged();
 	TSet<FName> CurrentMailIds() const;
 };

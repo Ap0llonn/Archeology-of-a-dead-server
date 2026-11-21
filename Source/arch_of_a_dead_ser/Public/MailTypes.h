@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
+#include "ContentAvailability.h"
 #include "GameplayTagContainer.h"
 #include "MailTypes.generated.h"
 
@@ -28,13 +29,9 @@ struct ARCH_OF_A_DEAD_SER_API FMailEntry : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mail", meta = (MultiLine = true))
 	FText Body;
 
-	/** Inboxes this mail appears in. Empty means a draft shown nowhere. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mail", meta = (Categories = "Computer"))
-	FGameplayTagContainer ComputerIds;
-
-	/** Empty: present from the start. Otherwise appears once this investigation tag is reached. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mail", meta = (Categories = "Incident"))
-	FGameplayTag ArrivalTag;
+	/** Which inboxes show this mail (ListedComputers; empty list = draft) and when it arrives. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mail")
+	FContentAvailability Availability;
 };
 
 USTRUCT(BlueprintType)

@@ -1,5 +1,7 @@
 #include "MailApplication.h"
 
+#include "ContentTypes.h"
+
 #include "Engine/GameInstance.h"
 #include "InvestigationStateSubsystem.h"
 #include "MailInbox.h"
@@ -61,7 +63,7 @@ bool FMailAppLiveArrivalTest::RunTest(const FString& Parameters)
 	State->AddTag(Tag(TEXT("Incident.Test.Unrelated")));
 	TestEqual(TEXT("No broadcast for unrelated tag"), Changed, 1);
 
-	State->MarkMailRead(Tag(TEXT("Computer.Test.Other")), TEXT("E"));
+	State->MarkContentRead(ContentTypes::Mail, TEXT("E"), Tag(TEXT("Computer.Test.Other")));
 	TestEqual(TEXT("No broadcast for another computer's read"), Changed, 1);
 	return true;
 }
@@ -76,7 +78,7 @@ bool FMailUnreadCountWithoutAppTest::RunTest(const FString& Parameters)
 
 	State->AddTag(Tag(TEXT("Incident.Debug.TestMail")));
 	TestEqual(TEXT("Three unread after arrival"), MailInbox::CountUnread(MailInbox::BuildFor(Table, Dave, State)), 3);
-	State->MarkMailRead(Dave, TEXT("A"));
+	State->MarkContentRead(ContentTypes::Mail, TEXT("A"), Dave);
 	TestEqual(TEXT("Two unread after reading A"), MailInbox::CountUnread(MailInbox::BuildFor(Table, Dave, State)), 2);
 	return true;
 }

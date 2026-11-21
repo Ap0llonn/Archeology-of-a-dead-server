@@ -1,5 +1,6 @@
 #include "MailApplication.h"
 
+#include "ContentTypes.h"
 #include "Engine/DataTable.h"
 #include "InvestigationStateSubsystem.h"
 #include "MailInbox.h"
@@ -37,7 +38,7 @@ void UMailApplication::Bind(UDataTable* Table, FGameplayTag InComputerId, UInves
 	if (State)
 	{
 		TagAddedHandle = State->OnTagAddedNative.AddUObject(this, &ThisClass::HandleTagAdded);
-		MailReadHandle = State->OnMailReadNative.AddUObject(this, &ThisClass::HandleMailRead);
+		MailReadHandle = State->OnContentReadNative.AddUObject(this, &ThisClass::HandleContentRead);
 	}
 	KnownMailIds = CurrentMailIds();
 }
@@ -47,7 +48,7 @@ void UMailApplication::Unbind()
 	if (State)
 	{
 		State->OnTagAddedNative.Remove(TagAddedHandle);
-		State->OnMailReadNative.Remove(MailReadHandle);
+		State->OnContentReadNative.Remove(MailReadHandle);
 	}
 	TagAddedHandle.Reset();
 	MailReadHandle.Reset();
@@ -78,7 +79,7 @@ void UMailApplication::OpenMail(FName MailId)
 	if (State && CurrentMailIds().Contains(MailId))
 	{
 		// Broadcast happens through HandleMailRead on the first read.
-		State->MarkMailRead(ComputerId, MailId);
+		State->MarkContentRead(ContentTypes::Mail, MailId, ComputerId);
 	}
 }
 
@@ -97,9 +98,9 @@ void UMailApplication::HandleTagAdded(FGameplayTag Tag)
 	}
 }
 
-void UMailApplication::HandleMailRead(FGameplayTag ReadComputerId, FName MailId)
+void UMailApplication::HandleContentRead(FName ContentType, FName ContentId, FGameplayTag ReadComputerId)
 {
-	if (ReadComputerId == ComputerId)
+	if (ContentType == ContentTypes::Mail && ReadComputerId == ComputerId)
 	{
 		BroadcastChanged();
 	}
