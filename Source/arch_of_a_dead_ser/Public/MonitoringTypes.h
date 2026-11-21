@@ -124,3 +124,27 @@ struct ARCH_OF_A_DEAD_SER_API FServerStateSelection
 	UPROPERTY(BlueprintReadOnly, Category = "Monitoring")
 	int32 CardOrder = 0;
 };
+
+/** One entry of the monitoring event log. */
+USTRUCT(BlueprintType)
+struct ARCH_OF_A_DEAD_SER_API FMonitoringAlert
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Monitoring")
+	FName ServerId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Monitoring")
+	FText Text;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Monitoring")
+	EMonitoringAlertSeverity Severity = EMonitoringAlertSeverity::Warning;
+
+	/** Game seconds since the simulation started when the alert fired. */
+	UPROPERTY(BlueprintReadOnly, Category = "Monitoring")
+	float SimTime = 0.f;
+
+	/** In-world clock time, "HH:MM" (14:00 plus SimTime). */
+	UPROPERTY(BlueprintReadOnly, Category = "Monitoring")
+	FText ClockText;
+};

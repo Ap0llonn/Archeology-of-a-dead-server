@@ -53,6 +53,8 @@ struct ARCH_OF_A_DEAD_SER_API FServerSnapshot
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FMonitoringEvent);
 DECLARE_MULTICAST_DELEGATE(FMonitoringEventNative);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FMonitoringAlertEvent, const FMonitoringAlert&, Alert);
+DECLARE_MULTICAST_DELEGATE_OneParam(FMonitoringAlertEventNative, const FMonitoringAlert&);
 
 /**
  * Always-on simulation of the monitored servers: picks each server's state from the reached investigation tags,
@@ -76,6 +78,20 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Monitoring")
 	TArray<float> GetHistory(FName ServerId, EServerMetric Metric) const;
 
+	/** Newest first, at most MaxAlerts. */
+	UFUNCTION(BlueprintPure, Category = "Monitoring")
+	TArray<FMonitoringAlert> GetAlerts() const;
+
+	/** Warning and Critical alerts since the last AcknowledgeAlerts; Info alerts never count. */
+	UFUNCTION(BlueprintPure, Category = "Monitoring")
+	int32 GetUnacknowledgedAlertCount() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Monitoring")
+	void AcknowledgeAlerts();
+
+	/** Logs one line per server (Monitoring.Dump). */
+	void DumpToLog() const;
+
 	UPROPERTY(Config, EditAnywhere, Category = "Monitoring")
 	TSoftObjectPtr<UDataTable> ServerStatesTable;
 
@@ -87,9 +103,19 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Monitoring")
 	FMonitoringEvent OnSampled;
 
+	/** An alert fired and was added to the log. */
+	UPROPERTY(BlueprintAssignable, Category = "Monitoring")
+	FMonitoringAlertEvent OnAlert;
+
+	/** An alert was added or the alerts were acknowledged: refresh the badge. */
+	UPROPERTY(BlueprintAssignable, Category = "Monitoring")
+	FMonitoringEvent OnAlertCountChanged;
+
 	/** Native mirrors of the events above, for C++ listeners. */
 	FMonitoringEventNative OnServersChangedNative;
 	FMonitoringEventNative OnSampledNative;
+	FMonitoringAlertEventNative OnAlertNative;
+	FMonitoringEventNative OnAlertCountChangedNative;
 
 	/** Test seam: run without a game instance; disables ticking. */
 	void InitializeForTest(UDataTable* Table, UInvestigationStateSubsystem* InState);
@@ -100,6 +126,7 @@ public:
 	static constexpr int32 HistorySize = 600;
 	static constexpr float StepSeconds = 0.1f;
 	static constexpr int32 MetricCount = 4;
+	static constexpr int32 MaxAlerts = 50;
 
 	// USubsystem
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
@@ -118,6 +145,8 @@ private:
 		FName ServerId;
 		FName RowName;
 		FServerStateRow Row;
+		/** The status the card shows; switches when the row change's pending event fires. */
+		EServerStatus DisplayedStatus = EServerStatus::Healthy;
 		FRandomStream Random;
 
 		/** Eased value without noise, and the values the current transition started from. */
@@ -140,6 +169,17 @@ private:
 		bool IsTransitionFinished() const { return Alpha() >= 1.f; }
 	};
 
+	/** A displayed-status switch (and optional alert) waiting for its time; queued by EnterState. */
+	struct FPendingEvent
+	{
+		double FireTime = 0.0;
+		FName ServerId;
+		EServerStatus Status = EServerStatus::Healthy;
+		bool bHasAlert = false;
+		FText AlertText;
+		EMonitoringAlertSeverity AlertSeverity = EMonitoringAlertSeverity::Warning;
+	};
+
 	void Bind(UDataTable* Table, UInvestigationStateSubsystem* InState);
 	void Unbind();
 	void HandleTagAdded(FGameplayTag Tag);
@@ -148,6 +188,11 @@ private:
 	bool Resolve(bool bSettle);
 	void EnterState(FServer& Server, const FServerStateSelection& Selection, bool bNewServer);
 	void Settle(FServer& Server);
+	void EnqueueEvent(const FServer& Server);
+	/** Fires the due pending events in order; true when any displayed status changed. */
+	bool FireDueEvents();
+	void AddAlert(const FPendingEvent& Event);
+	void BroadcastServersChanged();
 
 	void Step(float DeltaSeconds);
 	void UpdateBase(FServer& Server) const;
@@ -157,6 +202,7 @@ private:
 
 	FServerSnapshot MakeSnapshot(const FServer& Server) const;
 	const FServer* FindServer(FName ServerId) const;
+	FServer* FindServer(FName ServerId);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UDataTable> LoadedTable;
@@ -171,6 +217,17 @@ private:
 
 	/** Game seconds since the last sample. */
 	double SinceSample = 0.0;
+
+	/** Game seconds since the simulation started (Bind). */
+	double SimTime = 0.0;
+
+	/** Sorted by FireTime; ties keep enqueue order. */
+	TArray<FPendingEvent> PendingEvents;
+
+	/** Newest first, at most MaxAlerts. */
+	TArray<FMonitoringAlert> Alerts;
+
+	int32 UnacknowledgedAlertCount = 0;
 
 	bool bInitialized = false;
 	bool bTestMode = false;

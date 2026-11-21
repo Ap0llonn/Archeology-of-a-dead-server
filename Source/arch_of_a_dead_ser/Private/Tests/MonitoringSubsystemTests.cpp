@@ -235,7 +235,7 @@ bool FMonitoringInstantTransitionTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Exact error rate"), Db.ErrorRate, 100.f, Tolerance);
 	TestEqual(TEXT("Exact health"), Db.Health, 10.f, Tolerance);
 	TestTrue(TEXT("Timeout shows at once"), Db.bResponseTimeout);
-	TestEqual(TEXT("Status follows the row for now"), Db.Status, EServerStatus::Down);
+	TestEqual(TEXT("Displayed status switches at once"), Db.Status, EServerStatus::Down);
 	TestEqual(TEXT("Target status"), Db.TargetStatus, EServerStatus::Down);
 	return true;
 }

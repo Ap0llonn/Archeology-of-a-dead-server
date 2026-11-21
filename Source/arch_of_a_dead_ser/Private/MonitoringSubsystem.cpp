@@ -3,16 +3,35 @@
 #include "Engine/DataTable.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
 #include "InvestigationStateSubsystem.h"
 #include "MonitoringStates.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogMonitoring, Log, All);
 
 namespace
 {
 	constexpr EServerMetric AllMetrics[] = {
 		EServerMetric::Uptime, EServerMetric::ErrorRate, EServerMetric::ResponseTime, EServerMetric::Health};
 
-	/** Clock slack so 10 steps of 0.1 s count as a whole second. */
-	constexpr double SampleSlack = 1e-4;
+	/** Clock slack so 10 steps of 0.1 s count as a whole second, and an event due at t fires on the step reaching t. */
+	constexpr double ClockSlack = 1e-4;
+
+	/** The in-world clock reads 14:00 when the simulation starts. */
+	constexpr int64 ClockStartSeconds = 14 * 3600;
+
+	FText MakeClockText(double SimTime)
+	{
+		const int64 Seconds = ClockStartSeconds + FMath::FloorToInt64(FMath::Max(SimTime, 0.0));
+		const int64 Hours = (Seconds / 3600) % 24;
+		const int64 Minutes = (Seconds / 60) % 60;
+		return FText::FromString(FString::Printf(TEXT("%02lld:%02lld"), Hours, Minutes));
+	}
+
+	FString StatusName(EServerStatus Status)
+	{
+		return StaticEnum<EServerStatus>()->GetNameStringByValue(static_cast<int64>(Status));
+	}
 
 	float SmoothStep(float Alpha) { return Alpha * Alpha * (3.f - 2.f * Alpha); }
 
@@ -73,7 +92,8 @@ void UMonitoringSubsystem::Tick(float DeltaTime)
 
 bool UMonitoringSubsystem::IsTickable() const
 {
-	return bInitialized && !bTestMode;
+	// Without a world (editor, PIE startup or travel) the subsystem must not be ticked by every world.
+	return bInitialized && !bTestMode && GetTickableGameObjectWorld() != nullptr;
 }
 
 UWorld* UMonitoringSubsystem::GetTickableGameObjectWorld() const
@@ -95,6 +115,10 @@ void UMonitoringSubsystem::Bind(UDataTable* Table, UInvestigationStateSubsystem*
 	State = InState;
 	Servers.Reset();
 	SinceSample = 0.0;
+	SimTime = 0.0;
+	PendingEvents.Reset();
+	Alerts.Reset();
+	UnacknowledgedAlertCount = 0;
 	if (State)
 	{
 		TagAddedHandle = State->OnTagAddedNative.AddUObject(this, &ThisClass::HandleTagAdded);
@@ -115,11 +139,22 @@ void UMonitoringSubsystem::Unbind()
 
 void UMonitoringSubsystem::HandleTagAdded(FGameplayTag Tag)
 {
-	if (LoadedTable && Resolve(/*bSettle*/ false))
+	if (!LoadedTable)
 	{
-		OnServersChangedNative.Broadcast();
-		OnServersChanged.Broadcast();
+		return;
 	}
+	const bool bResolved = Resolve(/*bSettle*/ false);
+	// Events due at once (no delay, instant transition) switch the status before anyone sees the change.
+	if (FireDueEvents() || bResolved)
+	{
+		BroadcastServersChanged();
+	}
+}
+
+void UMonitoringSubsystem::BroadcastServersChanged()
+{
+	OnServersChangedNative.Broadcast();
+	OnServersChanged.Broadcast();
 }
 
 bool UMonitoringSubsystem::Resolve(bool bSettle)
@@ -154,6 +189,7 @@ bool UMonitoringSubsystem::Resolve(bool bSettle)
 		{
 			Server.RowName = Selection.RowName;
 			Server.Row = Selection.Row;
+			Server.DisplayedStatus = Server.Row.Status;
 			Settle(Server);
 		}
 		else
@@ -195,13 +231,101 @@ void UMonitoringSubsystem::EnterState(FServer& Server, const FServerStateSelecti
 	Server.RowName = Selection.RowName;
 	Server.Row = Selection.Row;
 	Server.Elapsed = 0.f;
+	if (bNewServer)
+	{
+		// Shows as unreachable until its event switches it to the row's status.
+		Server.DisplayedStatus = EServerStatus::Unreachable;
+	}
 	if (!Server.IsUnreachable())
 	{
 		// An unreachable server keeps its base frozen at the last real values.
 		FMemory::Memcpy(Server.Base, Server.From, sizeof(Server.Base));
 	}
 	UpdateBase(Server);
+	// The previous row's noise amplitude must not linger until the next sample.
+	RedrawNoise(Server);
 	UpdateCurrent(Server);
+	EnqueueEvent(Server);
+}
+
+void UMonitoringSubsystem::EnqueueEvent(const FServer& Server)
+{
+	FPendingEvent Event;
+	Event.ServerId = Server.ServerId;
+	Event.Status = Server.Row.Status;
+	Event.bHasAlert = !Server.Row.AlertText.IsEmpty();
+	if (Event.bHasAlert)
+	{
+		Event.AlertText = Server.Row.AlertText;
+		Event.AlertSeverity = Server.Row.AlertSeverity;
+		Event.FireTime = SimTime + FMath::Max(Server.Row.AlertDelaySeconds, 0.f);
+	}
+	else
+	{
+		Event.FireTime = SimTime + FMath::Max(Server.Row.TransitionSeconds, 0.f) * 0.5;
+	}
+
+	// A newer state's switch never overtakes a pending one of the same server.
+	for (const FPendingEvent& Pending : PendingEvents)
+	{
+		if (Pending.ServerId == Event.ServerId)
+		{
+			Event.FireTime = FMath::Max(Event.FireTime, Pending.FireTime);
+		}
+	}
+
+	// After every event due no later than this one, so ties keep enqueue order.
+	const int32 Index = PendingEvents.IndexOfByPredicate([&Event](const FPendingEvent& Pending)
+	{
+		return Pending.FireTime > Event.FireTime;
+	});
+	PendingEvents.Insert(MoveTemp(Event), Index == INDEX_NONE ? PendingEvents.Num() : Index);
+}
+
+bool UMonitoringSubsystem::FireDueEvents()
+{
+	bool bStatusChanged = false;
+	// Pop before handling: alert listeners may add tags, which enqueue new events.
+	while (PendingEvents.Num() > 0 && PendingEvents[0].FireTime <= SimTime + ClockSlack)
+	{
+		const FPendingEvent Event = MoveTemp(PendingEvents[0]);
+		PendingEvents.RemoveAt(0);
+		if (FServer* Server = FindServer(Event.ServerId))
+		{
+			bStatusChanged |= Server->DisplayedStatus != Event.Status;
+			Server->DisplayedStatus = Event.Status;
+		}
+		if (Event.bHasAlert)
+		{
+			AddAlert(Event);
+		}
+	}
+	return bStatusChanged;
+}
+
+void UMonitoringSubsystem::AddAlert(const FPendingEvent& Event)
+{
+	FMonitoringAlert Alert;
+	Alert.ServerId = Event.ServerId;
+	Alert.Text = Event.AlertText;
+	Alert.Severity = Event.AlertSeverity;
+	Alert.SimTime = static_cast<float>(SimTime);
+	Alert.ClockText = MakeClockText(SimTime);
+
+	Alerts.Insert(Alert, 0);
+	if (Alerts.Num() > MaxAlerts)
+	{
+		Alerts.SetNum(MaxAlerts);
+	}
+	if (Alert.Severity != EMonitoringAlertSeverity::Info)
+	{
+		++UnacknowledgedAlertCount;
+	}
+
+	OnAlertNative.Broadcast(Alert);
+	OnAlert.Broadcast(Alert);
+	OnAlertCountChangedNative.Broadcast();
+	OnAlertCountChanged.Broadcast();
 }
 
 void UMonitoringSubsystem::Settle(FServer& Server)
@@ -224,15 +348,20 @@ void UMonitoringSubsystem::Settle(FServer& Server)
 
 void UMonitoringSubsystem::Step(float DeltaSeconds)
 {
+	SimTime += DeltaSeconds;
 	for (FServer& Server : Servers)
 	{
 		Server.Elapsed += DeltaSeconds;
 		UpdateBase(Server);
 		UpdateCurrent(Server);
 	}
+	if (FireDueEvents())
+	{
+		BroadcastServersChanged();
+	}
 
 	SinceSample += DeltaSeconds;
-	while (SinceSample >= 1.0 - SampleSlack)
+	while (SinceSample >= 1.0 - ClockSlack)
 	{
 		SinceSample = FMath::Max(SinceSample - 1.0, 0.0);
 		for (FServer& Server : Servers)
@@ -322,13 +451,18 @@ const UMonitoringSubsystem::FServer* UMonitoringSubsystem::FindServer(FName Serv
 	return Servers.FindByPredicate([ServerId](const FServer& Server) { return Server.ServerId == ServerId; });
 }
 
+UMonitoringSubsystem::FServer* UMonitoringSubsystem::FindServer(FName ServerId)
+{
+	return Servers.FindByPredicate([ServerId](const FServer& Server) { return Server.ServerId == ServerId; });
+}
+
 FServerSnapshot UMonitoringSubsystem::MakeSnapshot(const FServer& Server) const
 {
 	FServerSnapshot Snapshot;
 	Snapshot.ServerId = Server.ServerId;
 	Snapshot.DisplayName = Server.Row.DisplayName;
 	Snapshot.TargetStatus = Server.Row.Status;
-	Snapshot.Status = Snapshot.TargetStatus;
+	Snapshot.Status = Server.DisplayedStatus;
 	Snapshot.Uptime = Server.Current[static_cast<int32>(EServerMetric::Uptime)];
 	Snapshot.ErrorRate = Server.Current[static_cast<int32>(EServerMetric::ErrorRate)];
 	Snapshot.ResponseTimeMs = Server.Current[static_cast<int32>(EServerMetric::ResponseTime)];
@@ -355,3 +489,49 @@ TArray<float> UMonitoringSubsystem::GetHistory(FName ServerId, EServerMetric Met
 	const int32 Index = static_cast<int32>(Metric);
 	return Server && Index >= 0 && Index < MetricCount ? Server->History[Index] : TArray<float>();
 }
+
+TArray<FMonitoringAlert> UMonitoringSubsystem::GetAlerts() const
+{
+	return Alerts;
+}
+
+int32 UMonitoringSubsystem::GetUnacknowledgedAlertCount() const
+{
+	return UnacknowledgedAlertCount;
+}
+
+void UMonitoringSubsystem::AcknowledgeAlerts()
+{
+	UnacknowledgedAlertCount = 0;
+	OnAlertCountChangedNative.Broadcast();
+	OnAlertCountChanged.Broadcast();
+}
+
+void UMonitoringSubsystem::DumpToLog() const
+{
+	UE_LOG(LogMonitoring, Display, TEXT("Monitoring: %d servers, sim time %.1f s, %d pending events, %d alerts (%d unacknowledged)."),
+		Servers.Num(), SimTime, PendingEvents.Num(), Alerts.Num(), UnacknowledgedAlertCount);
+	for (const FServer& Server : Servers)
+	{
+		const FServerSnapshot Snapshot = MakeSnapshot(Server);
+		UE_LOG(LogMonitoring, Display,
+			TEXT("  %s [%s] displayed=%s target=%s uptime=%.2f error=%.2f response=%.1fms health=%.1f hasData=%d"),
+			*Snapshot.ServerId.ToString(), *Server.RowName.ToString(), *StatusName(Snapshot.Status),
+			*StatusName(Snapshot.TargetStatus), Snapshot.Uptime, Snapshot.ErrorRate, Snapshot.ResponseTimeMs,
+			Snapshot.Health, Snapshot.bHasData ? 1 : 0);
+	}
+}
+
+static FAutoConsoleCommandWithWorldAndArgs GMonitoringDumpCommand(
+	TEXT("Monitoring.Dump"),
+	TEXT("Log every monitored server's displayed and target status and current values."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		const UMonitoringSubsystem* Monitoring = UMonitoringSubsystem::Get(World);
+		if (!Monitoring)
+		{
+			UE_LOG(LogMonitoring, Warning, TEXT("Monitoring.Dump: no game instance."));
+			return;
+		}
+		Monitoring->DumpToLog();
+	}));
