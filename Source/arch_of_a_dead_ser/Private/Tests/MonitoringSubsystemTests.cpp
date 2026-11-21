@@ -54,7 +54,7 @@ namespace MonitoringSubsystemTests
 		}
 	};
 
-	float SmoothStep(float Alpha) { return Alpha * Alpha * (3.f - 2.f * Alpha); }
+	float ExpectedSmoothStep(float Alpha) { return Alpha * Alpha * (3.f - 2.f * Alpha); }
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMonitoringSettledAtStartTest, "ArchDeadServer.Monitoring.SettledAtStart", MonitoringSubsystemTests::Flags)
@@ -88,7 +88,7 @@ bool FMonitoringTransitionEasesTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("No timeout while drifting"), F.Get(TEXT("db")).bResponseTimeout);
 	const float Mid = F.Get(TEXT("db")).ErrorRate;
 	TestTrue(TEXT("Mid-drift is between start and target"), Mid > 1.f && Mid < 20.f);
-	TestEqual(TEXT("Mid-drift follows smoothstep"), Mid, 1.f + 19.f * SmoothStep(0.5f), 0.5f);
+	TestEqual(TEXT("Mid-drift follows smoothstep"), Mid, 1.f + 19.f * ExpectedSmoothStep(0.5f), 0.5f);
 	F.Monitoring->AdvanceForTest(6.f);
 	TestEqual(TEXT("Reaches the target"), F.Get(TEXT("db")).ErrorRate, 20.f, Tolerance);
 	TestTrue(TEXT("Timeout once the transition finished"), F.Get(TEXT("db")).bResponseTimeout);

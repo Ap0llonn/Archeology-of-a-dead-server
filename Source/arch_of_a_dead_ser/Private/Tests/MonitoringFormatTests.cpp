@@ -1,0 +1,108 @@
+#include "MonitoringLibrary.h"
+#include "MonitoringSparkline.h"
+
+#include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+namespace MonitoringFormatTests
+{
+	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
+	const float NaN = std::numeric_limits<float>::quiet_NaN();
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMonitoringFormatMetricsTest, "ArchDeadServer.Monitoring.FormatMetrics", MonitoringFormatTests::Flags)
+bool FMonitoringFormatMetricsTest::RunTest(const FString& Parameters)
+{
+	FServerSnapshot S;
+	S.bHasData = true;
+	S.Uptime = 99.98f;
+	S.ErrorRate = 12.4f;
+	S.ResponseTimeMs = 1840.f;
+	S.Health = 41.f;
+	TestEqual(TEXT("uptime"), UMonitoringLibrary::FormatMetric(S, EServerMetric::Uptime).ToString(), FString(TEXT("99.98%")));
+	TestEqual(TEXT("error"), UMonitoringLibrary::FormatMetric(S, EServerMetric::ErrorRate).ToString(), FString(TEXT("12.4%")));
+	TestEqual(TEXT("response"), UMonitoringLibrary::FormatMetric(S, EServerMetric::ResponseTime).ToString(), FString(TEXT("1840 ms")));
+	TestEqual(TEXT("health"), UMonitoringLibrary::FormatMetric(S, EServerMetric::Health).ToString(), FString(TEXT("41")));
+
+	S.bResponseTimeout = true;
+	TestEqual(TEXT("timeout flag"), UMonitoringLibrary::FormatMetric(S, EServerMetric::ResponseTime).ToString(), FString(TEXT("timeout")));
+
+	FServerSnapshot None;
+	None.bHasData = false;
+	TestEqual(TEXT("no uptime"), UMonitoringLibrary::FormatMetric(None, EServerMetric::Uptime).ToString(), FString(TEXT("no data")));
+	TestEqual(TEXT("no error"), UMonitoringLibrary::FormatMetric(None, EServerMetric::ErrorRate).ToString(), FString(TEXT("no data")));
+	TestEqual(TEXT("no response"), UMonitoringLibrary::FormatMetric(None, EServerMetric::ResponseTime).ToString(), FString(TEXT("timeout")));
+	TestEqual(TEXT("no health"), UMonitoringLibrary::FormatMetric(None, EServerMetric::Health).ToString(), FString(TEXT("?")));
+
+	TestEqual(TEXT("label"), UMonitoringLibrary::StatusLabel(EServerStatus::Unreachable).ToString(), FString(TEXT("Unreachable")));
+	TestEqual(TEXT("color"), UMonitoringLibrary::StatusColor(EServerStatus::Healthy), FLinearColor(0.24f, 0.81f, 0.56f, 1.f));
+	TestEqual(TEXT("severity"), UMonitoringLibrary::SeverityColor(EMonitoringAlertSeverity::Critical), UMonitoringLibrary::StatusColor(EServerStatus::Down));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMonitoringSparklineRightAlignedTest, "ArchDeadServer.Monitoring.SparklineRightAligned", MonitoringFormatTests::Flags)
+bool FMonitoringSparklineRightAlignedTest::RunTest(const FString& Parameters)
+{
+	const MonitoringSparkline::FSparklinePaths P = MonitoringSparkline::ComputePaths({1.f, 2.f, 3.f}, 5, FVector2D(400, 100), 5.f);
+	if (!TestEqual(TEXT("one solid run"), P.Solid.Num(), 1) || !TestEqual(TEXT("3 points"), P.Solid[0].Num(), 3))
+	{
+		return false;
+	}
+	TestEqual(TEXT("x0"), P.Solid[0][0].X, 200.0);
+	TestEqual(TEXT("x1"), P.Solid[0][1].X, 300.0);
+	TestEqual(TEXT("x2"), P.Solid[0][2].X, 400.0);
+	TestTrue(TEXT("higher is up"), P.Solid[0][2].Y < P.Solid[0][0].Y);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMonitoringSparklineNaNGapTest, "ArchDeadServer.Monitoring.SparklineNaNGapDashed", MonitoringFormatTests::Flags)
+bool FMonitoringSparklineNaNGapTest::RunTest(const FString& Parameters)
+{
+	const float NaN = MonitoringFormatTests::NaN;
+	const MonitoringSparkline::FSparklinePaths P = MonitoringSparkline::ComputePaths({1.f, 2.f, NaN, NaN}, 4, FVector2D(300, 100), 5.f);
+	if (!TestEqual(TEXT("one solid"), P.Solid.Num(), 1) || !TestEqual(TEXT("one dashed"), P.Dashed.Num(), 1))
+	{
+		return false;
+	}
+	TestEqual(TEXT("solid points"), P.Solid[0].Num(), 2);
+	if (TestEqual(TEXT("dashed points"), P.Dashed[0].Num(), 2))
+	{
+		TestEqual(TEXT("dashed y start"), P.Dashed[0][0].Y, P.Solid[0][1].Y);
+		TestEqual(TEXT("dashed y end"), P.Dashed[0][1].Y, P.Solid[0][1].Y);
+		TestEqual(TEXT("dashed ends at right"), P.Dashed[0][1].X, 300.0);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMonitoringSparklineDegenerateTest, "ArchDeadServer.Monitoring.SparklineDegenerateHistory", MonitoringFormatTests::Flags)
+bool FMonitoringSparklineDegenerateTest::RunTest(const FString& Parameters)
+{
+	const float NaN = MonitoringFormatTests::NaN;
+	const FVector2D Size(300, 100);
+	MonitoringSparkline::FSparklinePaths P = MonitoringSparkline::ComputePaths({}, 10, Size, 5.f);
+	TestEqual(TEXT("empty solid"), P.Solid.Num(), 0);
+	TestEqual(TEXT("empty dashed"), P.Dashed.Num(), 0);
+
+	P = MonitoringSparkline::ComputePaths({NaN, NaN, NaN}, 10, Size, 5.f);
+	TestEqual(TEXT("nan solid"), P.Solid.Num(), 0);
+	TestEqual(TEXT("nan dashed"), P.Dashed.Num(), 0);
+
+	P = MonitoringSparkline::ComputePaths({7.f}, 10, Size, 5.f);
+	if (TestEqual(TEXT("single solid"), P.Solid.Num(), 1))
+	{
+		TestEqual(TEXT("single point"), P.Solid[0].Num(), 1);
+	}
+
+	P = MonitoringSparkline::ComputePaths({3.f, 3.f, 3.f}, 10, Size, 5.f);
+	if (TestEqual(TEXT("flat solid"), P.Solid.Num(), 1) && TestEqual(TEXT("flat points"), P.Solid[0].Num(), 3))
+	{
+		const double Y = P.Solid[0][0].Y;
+		TestTrue(TEXT("finite"), FMath::IsFinite(Y));
+		TestEqual(TEXT("same y 1"), P.Solid[0][1].Y, Y);
+		TestEqual(TEXT("same y 2"), P.Solid[0][2].Y, Y);
+	}
+	return true;
+}
+
+#endif
