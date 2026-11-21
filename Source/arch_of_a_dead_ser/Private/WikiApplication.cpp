@@ -25,6 +25,11 @@ void UWikiApplication::InitializeForTest(UDataTable* Table, FGameplayTag InCompu
 void UWikiApplication::Bind(UDataTable* Table, FGameplayTag InComputerId, UInvestigationStateSubsystem* InState)
 {
 	Unbind();
+	if (!Table)
+	{
+		// Every page would show as "not found"; make the misconfiguration visible.
+		UE_LOG(LogTemp, Warning, TEXT("Wiki app %s has no wiki table; check WikiTable on its Blueprint."), *GetNameSafe(this));
+	}
 	LoadedTable = Table;
 	ComputerId = InComputerId;
 	State = InState;
