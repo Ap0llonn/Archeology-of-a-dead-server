@@ -92,7 +92,7 @@ namespace
 
 UWikiLinkDecorator::UWikiLinkDecorator(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
-	, LinkColor(FLinearColor(0.10f, 0.75f, 0.65f))
+	, LinkColor(FLinearColor(0.0018f, 0.0595f, 0.4179f))
 {
 }
 
