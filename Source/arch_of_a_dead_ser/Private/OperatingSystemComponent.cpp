@@ -2,7 +2,12 @@
 
 #include "ApplicationDefinition.h"
 #include "ApplicationWidgetBase.h"
+#include "Blueprint/WidgetTree.h"
+#include "Components/CanvasPanel.h"
+#include "Components/Image.h"
+#include "Components/TextBlock.h"
 #include "Engine/GameInstance.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "InvestigationStateSubsystem.h"
@@ -19,6 +24,22 @@ DEFINE_LOG_CATEGORY_STATIC(LogSimulatedOS, Log, All);
 UOperatingSystemComponent::UOperatingSystemComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
+}
+
+FString UOperatingSystemComponent::GetEmailAddress() const
+{
+	return MakeEmailAddress(StationUserName);
+}
+
+FString UOperatingSystemComponent::MakeEmailAddress(const FString& UserName)
+{
+	TArray<FString> Parts;
+	UserName.ToLower().ParseIntoArrayWS(Parts);
+	if (Parts.IsEmpty())
+	{
+		return FString();
+	}
+	return FString::Join(Parts, TEXT(".")) + TEXT("@bcl.com");
 }
 
 void UOperatingSystemComponent::BeginPlay()
@@ -300,9 +321,51 @@ int32 UOperatingSystemComponent::GetAppBadgeCount(FName AppId) const
 	return 0;
 }
 
+void UOperatingSystemComponent::ApplyStationAppearance(UCanvasPanel* Host) const
+{
+	// WBP_OSRoot registers its window layer on construct. Its "Background" image is the desktop
+	// wallpaper and its "Title" text is the login name.
+	if (!Host)
+	{
+		return;
+	}
+	const UWidgetTree* Tree = Host->GetTypedOuter<UWidgetTree>();
+	if (!Tree)
+	{
+		return;
+	}
+
+	if (Wallpaper)
+	{
+		if (UImage* Background = Cast<UImage>(Tree->FindWidget(TEXT("Background"))))
+		{
+			Background->SetBrushResourceObject(Wallpaper);
+			Background->SetColorAndOpacity(FLinearColor::White);
+		}
+		else
+		{
+			UE_LOG(LogSimulatedOS, Warning, TEXT("Wallpaper set on %s but the OS screen has no 'Background' image."), *GetNameSafe(GetOwner()));
+		}
+	}
+
+	const FString UserName = StationUserName.TrimStartAndEnd();
+	if (!UserName.IsEmpty())
+	{
+		if (UTextBlock* Title = Cast<UTextBlock>(Tree->FindWidget(TEXT("Title"))))
+		{
+			Title->SetText(FText::FromString(UserName));
+		}
+		else
+		{
+			UE_LOG(LogSimulatedOS, Warning, TEXT("Station user set on %s but the OS screen has no 'Title' text."), *GetNameSafe(GetOwner()));
+		}
+	}
+}
+
 void UOperatingSystemComponent::SetWindowHost(UCanvasPanel* Host)
 {
 	WindowHost = Host;
+	ApplyStationAppearance(Host);
 	if (WindowManager)
 	{
 		WindowManager->SetHost(Host);

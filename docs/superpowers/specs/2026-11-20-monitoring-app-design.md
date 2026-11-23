@@ -6,7 +6,7 @@ Related: [Wiki app design](2026-11-20-wiki-app-design.md), [Mail app design](202
 
 ## 1. Intent
 
-The Monitoring app is the company's server dashboard, installed **only on the player's workstation**. It is where the player **notices that something is wrong** and later **checks that their fixes worked**.
+The Monitoring app is BCL Technologies' server dashboard, installed **only on the player's workstation**. It is where the player **notices that something is wrong** and later **checks that their fixes worked**.
 
 The demo's story beat (content for later, not this work): at the start everything is green; after a short tutorial, errors flash, the metrics degrade, and `legacy01` becomes unreachable. Later, the replacement server going healthy confirms the migration.
 

@@ -8,7 +8,7 @@ Related: [Mail app design](2026-11-20-mail-app-design.md), [Terminal accessibili
 
 The Internal Wiki is the second documentation app on every workstation. In the terminal spec (§2.1), the wiki and mail are how the game teaches commands in context: a page like "Server Troubleshooting" explains *why* you'd check uptime or the process list before showing `uptime` and `ps aux`.
 
-It should feel like a **real, neglected company wiki**: outdated "last updated" dates, authors who left long ago, dead links, a sidebar of categories nobody tidies. Some pages give hints toward commands.
+It should feel like a **real, neglected BCL Technologies wiki**: outdated "last updated" dates, authors who left long ago, dead links, a sidebar of categories nobody tidies. Some pages give hints toward commands.
 
 **The user's priority is systems first, content later.** This work delivers a wiki that navigates, formats and tracks reading correctly, with a handful of placeholder pages to prove it. The real pages get written during game design.
 
@@ -201,7 +201,13 @@ Command lists in the spec's table style are written as lines, for example `<cmd>
 - **Sidebar:** categories (uppercase, muted) with their pages. The current page is marked. Built from `GetPageList`, rebuilt on `OnPageListChanged`.
 - **Main pane:** title, "Category · Author", the LastUpdated line, and the rich text body in a scroll box (scrolled to top on page change).
 - **Not-found view:** "This page doesn't exist or has been moved." plus the requested PageId in muted text, and a Home link.
-- Palette and fonts match the existing OS look.
+
+**Look (revised 2026-11-23).** The wiki is BCL's in-house web app, not an OS app, so only its browser chrome follows the Binux OS style. The page itself has its own MediaWiki-like look (see the "OS 2010" Claude design canvas, Wiki artboard):
+
+- **Browser bar (OS style):** dark `#2d2d30` strip, Back and Home on the OS button textures, and a read-only address field (`T_OS_Field`) showing `http://wiki.bcl.local/index.php/<PageId>`, set in `RefreshPage`.
+- **Page (BCL Wiki style):** light grey `#f6f6f6` background. Sidebar with a navy `#1b3a6b` "BCL" badge, "BCL Wiki / BCL Technologies", then the category list. An "Article" tab and the search box ("Search BCL Wiki") sit above a white article pane with a light blue `#a7d7f9` outline.
+- **Article:** Roboto 26 title, grey `#a2a9b1` rule, "From BCL Wiki, the BCL Technologies internal wiki", the body, and a footer with "Category · Author" and the LastUpdated line.
+- **Colors:** text `#202122`, muted `#54595d`, links `#0645ad` (sidebar items and `<link>` runs), current page in text color, hover `#eaecf0`.
 
 ### 7.8 App registration
 

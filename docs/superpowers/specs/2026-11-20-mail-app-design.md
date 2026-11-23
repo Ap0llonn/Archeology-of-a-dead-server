@@ -6,7 +6,7 @@ Related: [Terminal accessibility spec](../../design/terminal-accessibility-spec.
 
 ## 1. Intent
 
-*Archaeology of a Dead Server* is an investigation game. The player plays a sysadmin digging through an old company's computers to understand why the `legacy01` server is unreachable, and to migrate it safely before anyone reboots it.
+*Archaeology of a Dead Server* is an investigation game. The player plays a sysadmin digging through the computers of BCL Technologies, an old company, to understand why the `legacy01` server is unreachable, and to migrate it safely before anyone reboots it.
 
 **Emails are hints.** They tell the player what's going on and point toward useful tools and sources, without giving away conclusions. Together with the future wiki, mail is how terminal commands get introduced in context (terminal spec §2.1, §5).
 

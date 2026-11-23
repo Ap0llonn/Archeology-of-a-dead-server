@@ -1,0 +1,101 @@
+{
+  "T_Mail_Folder_Normal": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": 0.25
+  },
+  "T_Mail_Folder_Hovered": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": 0.25
+  },
+  "T_Mail_Folder_Selected": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": 0.25
+  },
+  "T_Mail_Row_Normal": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": [
+      0.25,
+      0,
+      0.25,
+      0.0417
+    ]
+  },
+  "T_Mail_Row_Hovered": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": [
+      0.25,
+      0,
+      0.25,
+      0.0417
+    ]
+  },
+  "T_Mail_Row_Selected": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": [
+      0.25,
+      0,
+      0.25,
+      0.0417
+    ]
+  },
+  "T_Mail_Callout": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": 0.25
+  },
+  "T_Mail_Avatar": {
+    "size": [
+      36,
+      36
+    ],
+    "margin": null
+  },
+  "T_Mail_UnreadDot": {
+    "size": [
+      8,
+      8
+    ],
+    "margin": null
+  },
+  "T_Mail_Icon_Attachment": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": null
+  },
+  "T_Mail_Icon_Notebook": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": null
+  },
+  "T_Mail_Icon_Mail": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": null
+  }
+}

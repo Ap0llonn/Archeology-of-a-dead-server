@@ -1,0 +1,173 @@
+{
+  "T_OS_Wallpaper": {
+    "size": [
+      480,
+      270
+    ],
+    "margin": null
+  },
+  "T_OS_Panel": {
+    "size": [
+      32,
+      32
+    ],
+    "margin": 0.3125
+  },
+  "T_OS_Field": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": 0.25
+  },
+  "T_OS_Field_Focused": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": 0.25
+  },
+  "T_OS_Button_Normal": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": 0.25
+  },
+  "T_OS_Button_Hovered": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": 0.25
+  },
+  "T_OS_Button_Pressed": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": 0.25
+  },
+  "T_OS_Taskbar": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": [
+      0,
+      0,
+      0,
+      0.0417
+    ]
+  },
+  "T_OS_Window_Frame": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": 0.3
+  },
+  "T_OS_Window_Titlebar": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": [
+      0.25,
+      0.25,
+      0.25,
+      0
+    ]
+  },
+  "T_OS_Close_Hovered": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": 0.45
+  },
+  "T_OS_Tile_Normal": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": 0.25
+  },
+  "T_OS_Tile_Hovered": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": 0.3
+  },
+  "T_OS_Tile_Selected": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": 0.3
+  },
+  "T_OS_Avatar": {
+    "size": [
+      96,
+      96
+    ],
+    "margin": null
+  },
+  "T_OS_Icon_Power": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": null
+  },
+  "T_OS_Icon_Lock": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": null
+  },
+  "T_OS_Icon_User": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": null
+  },
+  "T_OS_Icon_Terminal": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": null
+  },
+  "T_OS_Icon_Wiki": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": null
+  },
+  "T_OS_Icon_Monitor": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": null
+  },
+  "T_OS_Icon_Close": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": null
+  },
+  "T_OS_Icon_Eye": {
+    "size": [
+      24,
+      24
+    ],
+    "margin": null
+  }
+}

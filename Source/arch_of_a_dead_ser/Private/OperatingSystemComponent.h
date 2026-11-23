@@ -12,6 +12,7 @@ class UApplicationManager;
 class UWindowManager;
 class UCanvasPanel;
 class UWindowFrameWidget;
+class UTexture2D;
 
 UENUM(BlueprintType)
 enum class EComputerSessionState : uint8
@@ -38,6 +39,22 @@ public:
 	/** Identifies this computer for per-computer content such as mail. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Operating System", meta = (Categories = "Computer"))
 	FGameplayTag ComputerId;
+
+	/** Who uses this station, e.g. "Dave". Mail shows it as dave@bcl.com. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Operating System")
+	FString StationUserName;
+
+	/** The station user's company address, or empty when no user is set. */
+	UFUNCTION(BlueprintPure, Category = "Operating System")
+	FString GetEmailAddress() const;
+
+	/** "Dave Ingram" -> "dave.ingram@bcl.com"; blank -> empty. */
+	UFUNCTION(BlueprintPure, Category = "Operating System")
+	static FString MakeEmailAddress(const FString& UserName);
+
+	/** Desktop wallpaper for this computer. Leave empty for the default BINUX wallpaper. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Operating System|Desktop")
+	TObjectPtr<UTexture2D> Wallpaper;
 
 	/** Widget class wrapping every app window (title bar, close button, content). */
 	UPROPERTY(EditAnywhere, Category = "Operating System")
@@ -125,6 +142,7 @@ private:
 	bool bShutdownRequested = false;
 	bool bLogoutRequested = false;
 
+	void ApplyStationAppearance(UCanvasPanel* Host) const;
 	APlayerController* ResolvePlayer() const;
 	void RequestWindowActivation(FName AppId);
 	void FinishApplicationOperation();
