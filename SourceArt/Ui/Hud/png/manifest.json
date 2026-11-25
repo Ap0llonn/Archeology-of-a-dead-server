@@ -1,0 +1,37 @@
+{
+  "T_Hud_Objective_Panel": {
+    "size": [
+      48,
+      48
+    ],
+    "margin": 0.3333333333333333
+  },
+  "T_Hud_Check_Open": {
+    "size": [
+      14,
+      14
+    ],
+    "margin": null
+  },
+  "T_Hud_Check_Done": {
+    "size": [
+      14,
+      14
+    ],
+    "margin": null
+  },
+  "T_Hud_Bullet": {
+    "size": [
+      8,
+      8
+    ],
+    "margin": null
+  },
+  "T_Hud_Line": {
+    "size": [
+      4,
+      4
+    ],
+    "margin": null
+  }
+}

@@ -6,6 +6,7 @@
 #include "Components/CanvasPanel.h"
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
+#include "ContentTypes.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -192,6 +193,10 @@ bool UOperatingSystemComponent::LaunchApplication(FName AppId)
 
 	SessionPlayer = Player;
 	ApplicationManager->SetActiveApplication(AppId);
+	if (UInvestigationStateSubsystem* State = UInvestigationStateSubsystem::Get(this))
+	{
+		State->MarkContentRead(ContentTypes::App, AppId, ComputerId);
+	}
 	if (PreviousActive != AppId)
 	{
 		OnApplicationsChanged.Broadcast();

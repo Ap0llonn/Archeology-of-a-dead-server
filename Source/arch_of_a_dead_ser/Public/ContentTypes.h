@@ -7,4 +7,6 @@ namespace ContentTypes
 {
 	inline const FName Mail = TEXT("Mail");
 	inline const FName Wiki = TEXT("Wiki");
+	/** An app opened on a computer; the Id is its AppId. */
+	inline const FName App = TEXT("App");
 }
