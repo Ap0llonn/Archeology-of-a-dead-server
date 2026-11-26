@@ -53,6 +53,16 @@ TArray<float> UMonitoringApplication::GetHistory(FName ServerId, EServerMetric M
 	return Monitoring ? Monitoring->GetHistory(ServerId, Metric) : TArray<float>();
 }
 
+FMonitoringGlobalSnapshot UMonitoringApplication::GetGlobal() const
+{
+	return Monitoring ? Monitoring->GetGlobal() : FMonitoringGlobalSnapshot();
+}
+
+TArray<float> UMonitoringApplication::GetGlobalHistory(EServerMetric Metric) const
+{
+	return Monitoring ? Monitoring->GetGlobalHistory(Metric) : TArray<float>();
+}
+
 TArray<FMonitoringAlert> UMonitoringApplication::GetAlerts() const
 {
 	return Monitoring ? Monitoring->GetAlerts() : TArray<FMonitoringAlert>();

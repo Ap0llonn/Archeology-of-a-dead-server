@@ -35,6 +35,31 @@ FText UMonitoringLibrary::FormatMetric(const FServerSnapshot& Server, EServerMet
 	return FText::GetEmpty();
 }
 
+FText UMonitoringLibrary::FormatGlobalMetric(const FMonitoringGlobalSnapshot& Global, EServerMetric Metric)
+{
+	if (!Global.bHasData)
+	{
+		return FText::FromString(TEXT("no data"));
+	}
+	FServerSnapshot Fake;
+	Fake.bHasData = true;
+	Fake.Uptime = Global.Uptime;
+	Fake.ErrorRate = Global.ErrorRate;
+	Fake.ResponseTimeMs = Global.ResponseTimeMs;
+	Fake.Health = Global.Health;
+	return FormatMetric(Fake, Metric);
+}
+
+FText UMonitoringLibrary::FormatTally(const FMonitoringGlobalSnapshot& Global)
+{
+	TArray<FString> Parts;
+	Parts.Add(FString::Printf(TEXT("%d healthy"), Global.HealthyCount));
+	if (Global.DegradedCount > 0) { Parts.Add(FString::Printf(TEXT("%d degraded"), Global.DegradedCount)); }
+	if (Global.DownCount > 0) { Parts.Add(FString::Printf(TEXT("%d down"), Global.DownCount)); }
+	if (Global.UnreachableCount > 0) { Parts.Add(FString::Printf(TEXT("%d unreachable"), Global.UnreachableCount)); }
+	return FText::FromString(FString::Join(Parts, TEXT(" \u00B7 ")));
+}
+
 FText UMonitoringLibrary::StatusLabel(EServerStatus Status)
 {
 	switch (Status)

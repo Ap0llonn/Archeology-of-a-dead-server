@@ -19,6 +19,12 @@ public:
 	TArray<float> GetHistory(FName ServerId, EServerMetric Metric) const;
 
 	UFUNCTION(BlueprintPure, Category = "Monitoring")
+	FMonitoringGlobalSnapshot GetGlobal() const;
+
+	UFUNCTION(BlueprintPure, Category = "Monitoring")
+	TArray<float> GetGlobalHistory(EServerMetric Metric) const;
+
+	UFUNCTION(BlueprintPure, Category = "Monitoring")
 	TArray<FMonitoringAlert> GetAlerts() const;
 
 	UPROPERTY(BlueprintAssignable, Category = "Monitoring")

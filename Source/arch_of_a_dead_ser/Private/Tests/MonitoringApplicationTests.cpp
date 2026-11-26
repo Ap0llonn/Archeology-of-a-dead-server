@@ -82,4 +82,19 @@ bool FMonitoringAppAcknowledgesLiveAlertsTest::RunTest(const FString& Parameters
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMonitoringAppForwardsGlobalTest, "ArchDeadServer.Monitoring.AppForwardsGlobal", MonitoringAppTests::Flags)
+bool FMonitoringAppForwardsGlobalTest::RunTest(const FString& Parameters)
+{
+	using namespace MonitoringAppTests;
+	FFixture F;
+	UMonitoringApplication* App = NewObject<UMonitoringApplication>();
+	App->InitializeForTest(F.Monitoring);
+	TestEqual(TEXT("Global server count"), App->GetGlobal().ServerCount, F.Monitoring->GetGlobal().ServerCount);
+	TestEqual(TEXT("Global history"), App->GetGlobalHistory(EServerMetric::Uptime).Num(), F.Monitoring->GetGlobalHistory(EServerMetric::Uptime).Num());
+	UMonitoringApplication* Bare = NewObject<UMonitoringApplication>();
+	TestEqual(TEXT("No subsystem: default global"), Bare->GetGlobal().ServerCount, 0);
+	TestEqual(TEXT("No subsystem: empty history"), Bare->GetGlobalHistory(EServerMetric::Uptime).Num(), 0);
+	return true;
+}
+
 #endif

@@ -41,6 +41,46 @@ bool FMonitoringFormatMetricsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMonitoringFormatTallyTest, "ArchDeadServer.Monitoring.FormatTally", MonitoringFormatTests::Flags)
+bool FMonitoringFormatTallyTest::RunTest(const FString& Parameters)
+{
+	auto Make = [](int32 H, int32 Dg, int32 Dn, int32 U)
+	{
+		FMonitoringGlobalSnapshot G;
+		G.HealthyCount = H;
+		G.DegradedCount = Dg;
+		G.DownCount = Dn;
+		G.UnreachableCount = U;
+		return G;
+	};
+	TestEqual(TEXT("mixed"), UMonitoringLibrary::FormatTally(Make(28, 1, 0, 1)).ToString(), FString(TEXT("28 healthy \u00B7 1 degraded \u00B7 1 unreachable")));
+	TestEqual(TEXT("all healthy"), UMonitoringLibrary::FormatTally(Make(3, 0, 0, 0)).ToString(), FString(TEXT("3 healthy")));
+	TestEqual(TEXT("none healthy"), UMonitoringLibrary::FormatTally(Make(0, 0, 1, 2)).ToString(), FString(TEXT("0 healthy \u00B7 1 down \u00B7 2 unreachable")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMonitoringFormatGlobalMetricTest, "ArchDeadServer.Monitoring.FormatGlobalMetric", MonitoringFormatTests::Flags)
+bool FMonitoringFormatGlobalMetricTest::RunTest(const FString& Parameters)
+{
+	FMonitoringGlobalSnapshot G;
+	G.bHasData = true;
+	G.Uptime = 99.7f;
+	G.ErrorRate = 1.26f;
+	G.ResponseTimeMs = 140.4f;
+	G.Health = 88.f;
+	TestEqual(TEXT("uptime"), UMonitoringLibrary::FormatGlobalMetric(G, EServerMetric::Uptime).ToString(), FString(TEXT("99.70%")));
+	TestEqual(TEXT("response"), UMonitoringLibrary::FormatGlobalMetric(G, EServerMetric::ResponseTime).ToString(), FString(TEXT("140 ms")));
+	TestEqual(TEXT("health"), UMonitoringLibrary::FormatGlobalMetric(G, EServerMetric::Health).ToString(), FString(TEXT("88")));
+
+	FMonitoringGlobalSnapshot None;
+	None.bHasData = false;
+	for (EServerMetric M : {EServerMetric::Uptime, EServerMetric::ErrorRate, EServerMetric::ResponseTime, EServerMetric::Health})
+	{
+		TestEqual(TEXT("no data"), UMonitoringLibrary::FormatGlobalMetric(None, M).ToString(), FString(TEXT("no data")));
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMonitoringSparklineRightAlignedTest, "ArchDeadServer.Monitoring.SparklineRightAligned", MonitoringFormatTests::Flags)
 bool FMonitoringSparklineRightAlignedTest::RunTest(const FString& Parameters)
 {

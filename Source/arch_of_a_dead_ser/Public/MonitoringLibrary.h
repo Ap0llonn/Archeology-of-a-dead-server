@@ -17,6 +17,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Monitoring")
 	static FText FormatMetric(const FServerSnapshot& Server, EServerMetric Metric);
 
+	/** Company-wide metric, same text as FormatMetric; "no data" for every metric when there is no data. */
+	UFUNCTION(BlueprintPure, Category = "Monitoring")
+	static FText FormatGlobalMetric(const FMonitoringGlobalSnapshot& Global, EServerMetric Metric);
+
+	/** "28 healthy · 1 degraded · 1 unreachable": healthy always, other counts only when above zero. */
+	UFUNCTION(BlueprintPure, Category = "Monitoring")
+	static FText FormatTally(const FMonitoringGlobalSnapshot& Global);
+
 	UFUNCTION(BlueprintPure, Category = "Monitoring")
 	static FText StatusLabel(EServerStatus Status);
 
