@@ -1,6 +1,8 @@
 #include "FirstShiftObjective.h"
 
 #include "ContentTypes.h"
+#include "Engine/GameInstance.h"
+#include "TimerManager.h"
 #include "InvestigationStateSubsystem.h"
 #include "ObjectiveSubsystem.h"
 
@@ -9,6 +11,8 @@
 const FName UFirstShiftObjective::WelcomeMailId(TEXT("Welcome_Nicolas"));
 const FName UFirstShiftObjective::WikiAppId(TEXT("Wiki"));
 const FName UFirstShiftObjective::MonitoringAppId(TEXT("Monitoring"));
+const FName UFirstShiftObjective::IncidentStartTag(TEXT("Incident.Legacy01.Start"));
+const FName UFirstShiftObjective::InvestigateTaskId(TEXT("InvestigateLegacy01"));
 
 namespace FirstShift
 {
@@ -37,6 +41,10 @@ void UFirstShiftObjective::Initialize(FSubsystemCollectionBase& Collection)
 
 void UFirstShiftObjective::Deinitialize()
 {
+	if (UGameInstance* GameInstance = GetGameInstance())
+	{
+		GameInstance->GetTimerManager().ClearTimer(IncidentTimer);
+	}
 	if (UInvestigationStateSubsystem* State = GetGameInstance()->GetSubsystem<UInvestigationStateSubsystem>())
 	{
 		State->OnContentReadNative.Remove(ContentReadHandle);
@@ -63,6 +71,29 @@ void UFirstShiftObjective::HandleContentRead(FName ContentType, FName ContentId,
 	else if (ContentType == ContentTypes::App && ContentId == MonitoringAppId)
 	{
 		Objectives->CompleteTask(FirstShift::MonitoringTask);
+	}
+
+	const bool bFirstShiftDone = !bIncidentScheduled && Objectives->GetTasks().Num() > 0
+		&& Objectives->GetCompletedCount() == Objectives->GetTasks().Num();
+	if (bFirstShiftDone)
+	{
+		bIncidentScheduled = true;
+		GetGameInstance()->GetTimerManager().SetTimer(IncidentTimer, this, &ThisClass::StartLegacy01Incident,
+			IncidentDelaySeconds, /*bLoop*/ false);
+	}
+}
+
+void UFirstShiftObjective::StartLegacy01Incident()
+{
+	UGameInstance* GameInstance = GetGameInstance();
+	if (UInvestigationStateSubsystem* State = GameInstance->GetSubsystem<UInvestigationStateSubsystem>())
+	{
+		State->AddTag(FGameplayTag::RequestGameplayTag(IncidentStartTag));
+	}
+	if (UObjectiveSubsystem* Objectives = GameInstance->GetSubsystem<UObjectiveSubsystem>())
+	{
+		Objectives->SetObjective(LOCTEXT("IncidentTitle", "legacy01 unreachable"));
+		Objectives->AddTask(InvestigateTaskId, LOCTEXT("Investigate", "Find out why legacy01 is unreachable"));
 	}
 }
 
