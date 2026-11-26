@@ -64,6 +64,28 @@ bool FMonitoringGlobalCountsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMonitoringGlobalAveragesSkipNoDataTest, "ArchDeadServer.Monitoring.GlobalAveragesSkipNoData", MonitoringGlobalTests::Flags)
+bool FMonitoringGlobalAveragesSkipNoDataTest::RunTest(const FString& Parameters)
+{
+	using namespace MonitoringGlobalTests;
+	using namespace MonitoringTestData;
+	UDataTable* Table = MakeEmptyTable();
+	AddState(Table, TEXT("A_Start"), TEXT("a"), 1, nullptr, 0, EServerStatus::Healthy, 99.f, 1.f, 100.f, 90.f);
+	AddState(Table, TEXT("B_Start"), TEXT("b"), 2, nullptr, 0, EServerStatus::Healthy, 97.f, 3.f, 300.f, 70.f);
+	AddState(Table, TEXT("C_Start"), TEXT("c"), 3, nullptr, 0, EServerStatus::Unreachable, 0.f, 100.f, 0.f, 0.f);
+	FFixture F(Table);
+	const FMonitoringGlobalSnapshot Global = F.Monitoring->GetGlobal();
+	TestTrue(TEXT("Has data"), Global.bHasData);
+	TestEqual(TEXT("ServerCount"), Global.ServerCount, 3);
+	TestEqual(TEXT("HealthyCount"), Global.HealthyCount, 2);
+	TestEqual(TEXT("UnreachableCount"), Global.UnreachableCount, 1);
+	TestEqual(TEXT("Uptime ignores no-data server"), Global.Uptime, (99.f + 97.f) / 2.f, Tolerance);
+	TestEqual(TEXT("ErrorRate ignores no-data server"), Global.ErrorRate, (1.f + 3.f) / 2.f, Tolerance);
+	TestEqual(TEXT("ResponseTimeMs ignores no-data server"), Global.ResponseTimeMs, (100.f + 300.f) / 2.f, Tolerance);
+	TestEqual(TEXT("Health ignores no-data server"), Global.Health, (90.f + 70.f) / 2.f, Tolerance);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMonitoringGlobalAllUnreachableTest, "ArchDeadServer.Monitoring.GlobalAllUnreachable", MonitoringGlobalTests::Flags)
 bool FMonitoringGlobalAllUnreachableTest::RunTest(const FString& Parameters)
 {
@@ -137,6 +159,7 @@ bool FMonitoringGlobalTallyTest::RunTest(const FString& Parameters)
 	F.Monitoring->AdvanceForTest(2.1f);
 	Global = F.Monitoring->GetGlobal();
 	TestEqual(TEXT("Degraded after delay"), Global.DegradedCount, 1);
+	TestEqual(TEXT("Healthy after delay"), Global.HealthyCount, 1);
 	return true;
 }
 

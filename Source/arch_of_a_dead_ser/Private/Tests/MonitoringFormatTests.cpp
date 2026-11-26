@@ -70,6 +70,7 @@ bool FMonitoringFormatGlobalMetricTest::RunTest(const FString& Parameters)
 	G.Health = 88.f;
 	TestEqual(TEXT("uptime"), UMonitoringLibrary::FormatGlobalMetric(G, EServerMetric::Uptime).ToString(), FString(TEXT("99.70%")));
 	TestEqual(TEXT("response"), UMonitoringLibrary::FormatGlobalMetric(G, EServerMetric::ResponseTime).ToString(), FString(TEXT("140 ms")));
+	TestEqual(TEXT("error rate"), UMonitoringLibrary::FormatGlobalMetric(G, EServerMetric::ErrorRate).ToString(), FString(TEXT("1.3%")));
 	TestEqual(TEXT("health"), UMonitoringLibrary::FormatGlobalMetric(G, EServerMetric::Health).ToString(), FString(TEXT("88")));
 
 	FMonitoringGlobalSnapshot None;

@@ -506,7 +506,7 @@ FMonitoringGlobalSnapshot UMonitoringSubsystem::GetGlobal() const
 		case EServerStatus::Healthy: ++Result.HealthyCount; break;
 		case EServerStatus::Degraded: ++Result.DegradedCount; break;
 		case EServerStatus::Down: ++Result.DownCount; break;
-		default: ++Result.UnreachableCount; break;
+		case EServerStatus::Unreachable: ++Result.UnreachableCount; break;
 		}
 		if (Snapshot.bHasData)
 		{
