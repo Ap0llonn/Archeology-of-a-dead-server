@@ -493,6 +493,78 @@ TArray<float> UMonitoringSubsystem::GetHistory(FName ServerId, EServerMetric Met
 	return Server && Index >= 0 && Index < MetricCount ? Server->History[Index] : TArray<float>();
 }
 
+FMonitoringGlobalSnapshot UMonitoringSubsystem::GetGlobal() const
+{
+	FMonitoringGlobalSnapshot Result;
+	Result.ServerCount = Servers.Num();
+	int32 WithData = 0;
+	for (const FServer& Server : Servers)
+	{
+		const FServerSnapshot Snapshot = MakeSnapshot(Server);
+		switch (Snapshot.bHasData ? Snapshot.Status : EServerStatus::Unreachable)
+		{
+		case EServerStatus::Healthy: ++Result.HealthyCount; break;
+		case EServerStatus::Degraded: ++Result.DegradedCount; break;
+		case EServerStatus::Down: ++Result.DownCount; break;
+		default: ++Result.UnreachableCount; break;
+		}
+		if (Snapshot.bHasData)
+		{
+			++WithData;
+			Result.Uptime += Snapshot.Uptime;
+			Result.ErrorRate += Snapshot.ErrorRate;
+			Result.ResponseTimeMs += Snapshot.ResponseTimeMs;
+			Result.Health += Snapshot.Health;
+		}
+	}
+	Result.bHasData = WithData > 0;
+	if (WithData > 0)
+	{
+		Result.Uptime /= WithData;
+		Result.ErrorRate /= WithData;
+		Result.ResponseTimeMs /= WithData;
+		Result.Health /= WithData;
+	}
+	return Result;
+}
+
+TArray<float> UMonitoringSubsystem::GetGlobalHistory(EServerMetric Metric) const
+{
+	const int32 Index = static_cast<int32>(Metric);
+	TArray<float> Result;
+	if (Index < 0 || Index >= MetricCount)
+	{
+		return Result;
+	}
+	int32 Longest = 0;
+	for (const FServer& Server : Servers)
+	{
+		Longest = FMath::Max(Longest, Server.History[Index].Num());
+	}
+	Result.Reserve(Longest);
+	for (int32 I = 0; I < Longest; ++I)
+	{
+		const int32 Offset = Longest - 1 - I;
+		double Sum = 0.0;
+		int32 Count = 0;
+		for (const FServer& Server : Servers)
+		{
+			const TArray<float>& History = Server.History[Index];
+			if (History.Num() > Offset)
+			{
+				const float Value = History[History.Num() - 1 - Offset];
+				if (!FMath::IsNaN(Value))
+				{
+					Sum += Value;
+					++Count;
+				}
+			}
+		}
+		Result.Add(Count > 0 ? static_cast<float>(Sum / Count) : std::numeric_limits<float>::quiet_NaN());
+	}
+	return Result;
+}
+
 TArray<FMonitoringAlert> UMonitoringSubsystem::GetAlerts() const
 {
 	return Alerts;
@@ -514,6 +586,11 @@ void UMonitoringSubsystem::DumpToLog() const
 {
 	UE_LOG(LogMonitoring, Display, TEXT("Monitoring: %d servers, sim time %.1f s, %d pending events, %d alerts (%d unacknowledged)."),
 		Servers.Num(), SimTime, PendingEvents.Num(), Alerts.Num(), UnacknowledgedAlertCount);
+	const FMonitoringGlobalSnapshot Global = GetGlobal();
+	UE_LOG(LogMonitoring, Display,
+		TEXT("  global: servers=%d healthy=%d degraded=%d down=%d unreachable=%d uptime=%.2f error=%.2f response=%.1fms health=%.1f hasData=%d"),
+		Global.ServerCount, Global.HealthyCount, Global.DegradedCount, Global.DownCount, Global.UnreachableCount,
+		Global.Uptime, Global.ErrorRate, Global.ResponseTimeMs, Global.Health, Global.bHasData ? 1 : 0);
 	for (const FServer& Server : Servers)
 	{
 		const FServerSnapshot Snapshot = MakeSnapshot(Server);

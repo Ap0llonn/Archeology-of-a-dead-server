@@ -51,6 +51,44 @@ struct ARCH_OF_A_DEAD_SER_API FServerSnapshot
 	bool bResponseTimeout = false;
 };
 
+/** Company-wide totals across every server. Values are means over the servers that have data. */
+USTRUCT(BlueprintType)
+struct ARCH_OF_A_DEAD_SER_API FMonitoringGlobalSnapshot
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Monitoring")
+	float Uptime = 0.f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Monitoring")
+	float ErrorRate = 0.f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Monitoring")
+	float ResponseTimeMs = 0.f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Monitoring")
+	float Health = 0.f;
+
+	/** False when no server has data. */
+	UPROPERTY(BlueprintReadOnly, Category = "Monitoring")
+	bool bHasData = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Monitoring")
+	int32 ServerCount = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Monitoring")
+	int32 HealthyCount = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Monitoring")
+	int32 DegradedCount = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Monitoring")
+	int32 DownCount = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Monitoring")
+	int32 UnreachableCount = 0;
+};
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FMonitoringEvent);
 DECLARE_MULTICAST_DELEGATE(FMonitoringEventNative);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FMonitoringAlertEvent, const FMonitoringAlert&, Alert);
@@ -77,6 +115,14 @@ public:
 	/** Oldest first, at most HistorySize samples. NaN = no data at that time. */
 	UFUNCTION(BlueprintPure, Category = "Monitoring")
 	TArray<float> GetHistory(FName ServerId, EServerMetric Metric) const;
+
+	/** Company-wide counts (by displayed status) and means. */
+	UFUNCTION(BlueprintPure, Category = "Monitoring")
+	FMonitoringGlobalSnapshot GetGlobal() const;
+
+	/** Mean of the servers' samples, oldest first, right-aligned to the newest sample. NaN = no server had data. */
+	UFUNCTION(BlueprintPure, Category = "Monitoring")
+	TArray<float> GetGlobalHistory(EServerMetric Metric) const;
 
 	/** Newest first, at most MaxAlerts. */
 	UFUNCTION(BlueprintPure, Category = "Monitoring")
