@@ -89,11 +89,27 @@ bool FMonitoringAppForwardsGlobalTest::RunTest(const FString& Parameters)
 	FFixture F;
 	UMonitoringApplication* App = NewObject<UMonitoringApplication>();
 	App->InitializeForTest(F.Monitoring);
+	TestTrue(TEXT("Fixture has servers"), F.Monitoring->GetGlobal().ServerCount > 0);
 	TestEqual(TEXT("Global server count"), App->GetGlobal().ServerCount, F.Monitoring->GetGlobal().ServerCount);
 	TestEqual(TEXT("Global history"), App->GetGlobalHistory(EServerMetric::Uptime).Num(), F.Monitoring->GetGlobalHistory(EServerMetric::Uptime).Num());
 	UMonitoringApplication* Bare = NewObject<UMonitoringApplication>();
 	TestEqual(TEXT("No subsystem: default global"), Bare->GetGlobal().ServerCount, 0);
 	TestEqual(TEXT("No subsystem: empty history"), Bare->GetGlobalHistory(EServerMetric::Uptime).Num(), 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMonitoringAppAlarmTest, "ArchDeadServer.Monitoring.AppAlarm", MonitoringAppTests::Flags)
+bool FMonitoringAppAlarmTest::RunTest(const FString& Parameters)
+{
+	using namespace MonitoringAppTests;
+	FFixture F;
+	UMonitoringApplication* App = NewObject<UMonitoringApplication>();
+	App->InitializeForTest(F.Monitoring);
+	TestFalse(TEXT("No alarm while healthy"), App->IsAlarmActive());
+	F.Fire(TagA);
+	TestFalse(TEXT("Degraded does not raise the alarm"), App->IsAlarmActive());
+	F.Fire(TagB);
+	TestTrue(TEXT("Unreachable raises the alarm"), App->IsAlarmActive());
 	return true;
 }
 

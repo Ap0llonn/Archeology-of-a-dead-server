@@ -27,6 +27,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Monitoring")
 	TArray<FMonitoringAlert> GetAlerts() const;
 
+	/** True while any server shows Down or Unreachable: the dashboard flashes red and beeps. */
+	UFUNCTION(BlueprintPure, Category = "Monitoring")
+	bool IsAlarmActive() const;
+
 	UPROPERTY(BlueprintAssignable, Category = "Monitoring")
 	FMonitoringEvent OnServersChanged;
 

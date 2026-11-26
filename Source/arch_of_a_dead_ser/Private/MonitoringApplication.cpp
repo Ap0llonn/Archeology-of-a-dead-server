@@ -68,6 +68,18 @@ TArray<FMonitoringAlert> UMonitoringApplication::GetAlerts() const
 	return Monitoring ? Monitoring->GetAlerts() : TArray<FMonitoringAlert>();
 }
 
+bool UMonitoringApplication::IsAlarmActive() const
+{
+	for (const FServerSnapshot& Server : GetServers())
+	{
+		if (Server.Status == EServerStatus::Down || Server.Status == EServerStatus::Unreachable)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 void UMonitoringApplication::HandleServersChanged()
 {
 	OnServersChangedNative.Broadcast();
