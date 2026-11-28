@@ -58,6 +58,19 @@ bool UInvestigationStateSubsystem::IsContentRead(FName ContentType, FName Conten
 	return Read && Read->Keys.Contains(MakeKey(ContentType, ContentId));
 }
 
+bool UInvestigationStateSubsystem::IsContentReadAnywhere(FName ContentType, FName ContentId) const
+{
+	const FName Key = MakeKey(ContentType, ContentId);
+	for (const TPair<FGameplayTag, FContentReadSet>& Pair : ReadContent)
+	{
+		if (Pair.Value.Keys.Contains(Key))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 static FAutoConsoleCommandWithWorldAndArgs GInvestigationAddTagCommand(
 	TEXT("Investigation.AddTag"),
 	TEXT("Reach an investigation tag, e.g. Investigation.AddTag Incident.Debug.TestMail"),

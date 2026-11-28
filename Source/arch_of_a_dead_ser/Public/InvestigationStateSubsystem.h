@@ -46,6 +46,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Investigation|Content")
 	bool IsContentRead(FName ContentType, FName ContentId, FGameplayTag ComputerId) const;
 
+	/** True if the content was read in any bucket, global or on any computer. */
+	UFUNCTION(BlueprintPure, Category = "Investigation|Content")
+	bool IsContentReadAnywhere(FName ContentType, FName ContentId) const;
+
 	UPROPERTY(BlueprintAssignable, Category = "Investigation")
 	FInvestigationTagAdded OnTagAdded;
 

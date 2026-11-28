@@ -88,4 +88,17 @@ bool FInvestigationGlobalTypedReadTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FInvestigationReadAnywhereTest, "ArchDeadServer.Investigation.ContentReadAnywhere", InvestigationTests::Flags)
+bool FInvestigationReadAnywhereTest::RunTest(const FString& Parameters)
+{
+	UInvestigationStateSubsystem* State = InvestigationTests::MakeState();
+	State->MarkContentRead(ContentTypes::Mail, TEXT("M1"), InvestigationTests::Tag(TEXT("Computer.Dan")));
+	TestTrue(TEXT("Per-computer read counts"), State->IsContentReadAnywhere(ContentTypes::Mail, TEXT("M1")));
+	TestFalse(TEXT("Unread mail"), State->IsContentReadAnywhere(ContentTypes::Mail, TEXT("M2")));
+	State->MarkContentRead(ContentTypes::Wiki, TEXT("W1"), FGameplayTag());
+	TestTrue(TEXT("Global read counts"), State->IsContentReadAnywhere(ContentTypes::Wiki, TEXT("W1")));
+	TestFalse(TEXT("Type matters"), State->IsContentReadAnywhere(ContentTypes::Mail, TEXT("W1")));
+	return true;
+}
+
 #endif
