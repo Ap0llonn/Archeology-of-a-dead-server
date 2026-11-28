@@ -20,6 +20,9 @@ bool FTerminalTypingAnimationTest::RunTest(const FString& Parameters)
 	Anim.Skip();
 	TestEqual(TEXT("Skip shows all"), Anim.Visible(), FString(TEXT("ssh legacy01")));
 	TestFalse(TEXT("Skip ends animation"), Anim.IsActive());
+
+	Anim.Start(FString(), 40.f);
+	TestFalse(TEXT("Empty text is never active"), Anim.IsActive());
 	return true;
 }
 

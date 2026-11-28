@@ -84,6 +84,10 @@ void UTerminalScreenWidgetBase::BindTerminal(UTerminalOsComponent* Terminal)
 {
 	Unbind();
 	Typing = FTerminalTypingAnimation();
+	if (InputBox)
+	{
+		InputBox->SetIsReadOnly(false);
+	}
 	BoundTerminal = Terminal;
 	if (Terminal)
 	{
@@ -227,8 +231,8 @@ void UTerminalScreenWidgetBase::PlayNotebookEntry(FName CommandId)
 		if (Entry.CommandId == CommandId)
 		{
 			InputBox->SetText(FText::GetEmpty());
-			InputBox->SetIsReadOnly(true);
 			Typing.Start(Entry.Command, 40.f);
+			InputBox->SetIsReadOnly(Typing.IsActive());
 			return;
 		}
 	}
@@ -278,7 +282,7 @@ void UTerminalScreenWidgetBase::NativeTick(const FGeometry& MyGeometry, float In
 
 FReply UTerminalScreenWidgetBase::NativeOnPreviewKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
-	if (Typing.IsActive())
+	if (Typing.IsActive() && !InKeyEvent.GetKey().IsModifierKey())
 	{
 		FinishTyping();
 		return FReply::Handled();
@@ -288,12 +292,22 @@ FReply UTerminalScreenWidgetBase::NativeOnPreviewKeyDown(const FGeometry& InGeom
 
 FReply UTerminalScreenWidgetBase::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
-	if (Typing.IsActive())
+	if (Typing.IsActive() && !InKeyEvent.GetKey().IsModifierKey())
 	{
 		FinishTyping();
 		return FReply::Handled();
 	}
 	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
+}
+
+FReply UTerminalScreenWidgetBase::NativeOnPreviewMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+	if (Typing.IsActive())
+	{
+		FinishTyping();
+		return FReply::Handled();
+	}
+	return Super::NativeOnPreviewMouseButtonDown(InGeometry, InMouseEvent);
 }
 
 FReply UTerminalScreenWidgetBase::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
