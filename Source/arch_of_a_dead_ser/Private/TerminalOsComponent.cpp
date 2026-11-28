@@ -1,0 +1,279 @@
+#include "TerminalOsComponent.h"
+
+#include "ContentTypes.h"
+#include "Engine/DataTable.h"
+#include "Engine/GameInstance.h"
+#include "InvestigationStateSubsystem.h"
+#include "TerminalInterpreter.h"
+
+namespace
+{
+	const FName LocalHost = TEXT("Local");
+}
+
+void UTerminalOsComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	Bind(UInvestigationStateSubsystem::Get(this));
+	Boot();
+}
+
+void UTerminalOsComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	Unbind();
+	Super::EndPlay(EndPlayReason);
+}
+
+void UTerminalOsComponent::InitializeForTest(UDataTable* InCommands, UDataTable* InHosts, UInvestigationStateSubsystem* InState)
+{
+	Commands = InCommands;
+	Hosts = InHosts;
+	Bind(InState);
+	Boot();
+}
+
+void UTerminalOsComponent::Bind(UInvestigationStateSubsystem* InState)
+{
+	Unbind();
+	State = InState;
+	if (State)
+	{
+		ContentReadHandle = State->OnContentReadNative.AddWeakLambda(this, [this](FName, FName, FGameplayTag) { HandleStateChanged(); });
+		TagAddedHandle = State->OnTagAddedNative.AddWeakLambda(this, [this](FGameplayTag) { HandleStateChanged(); });
+	}
+}
+
+void UTerminalOsComponent::Unbind()
+{
+	if (State)
+	{
+		State->OnContentReadNative.Remove(ContentReadHandle);
+		State->OnTagAddedNative.Remove(TagAddedHandle);
+	}
+	ContentReadHandle.Reset();
+	TagAddedHandle.Reset();
+	State = nullptr;
+}
+
+void UTerminalOsComponent::HandleStateChanged()
+{
+	BroadcastNotebook();
+}
+
+void UTerminalOsComponent::BroadcastTranscript()
+{
+	OnTranscriptChanged.Broadcast();
+	OnTranscriptChangedNative.Broadcast();
+}
+
+void UTerminalOsComponent::BroadcastNotebook()
+{
+	OnNotebookChanged.Broadcast();
+	OnNotebookChangedNative.Broadcast();
+}
+
+void UTerminalOsComponent::AddLine(const FString& Text, ETerminalLineKind Kind)
+{
+	FTerminalLine Line;
+	Line.Text = FText::FromString(Text);
+	Line.Kind = Kind;
+	Transcript.Add(Line);
+}
+
+void UTerminalOsComponent::AddLines(const FString& Text, ETerminalLineKind Kind)
+{
+	TArray<FString> Parts;
+	Text.ParseIntoArray(Parts, TEXT("\n"), false);
+	for (FString& Part : Parts)
+	{
+		Part.RemoveFromEnd(TEXT("\r"));
+		AddLine(Part, Kind);
+	}
+}
+
+void UTerminalOsComponent::Boot()
+{
+	Transcript.Reset();
+	CurrentHost = LocalHost;
+	PendingHost = NAME_None;
+	bAwaitingPassword = false;
+	AddLine(TEXT("BCL server room console. Type 'help' to get started."), ETerminalLineKind::System);
+	BroadcastTranscript();
+	BroadcastNotebook();
+}
+
+FString UTerminalOsComponent::GetPrompt() const
+{
+	if (CurrentHost == LocalHost)
+	{
+		return FString::Printf(TEXT("%s@%s:~$ "), *UserName, *LocalHostName);
+	}
+	return FString::Printf(TEXT("%s$ "), *CurrentHost.ToString());
+}
+
+TArray<FTerminalNotebookEntry> UTerminalOsComponent::GetNotebook() const
+{
+	if (!State)
+	{
+		return {};
+	}
+	return TerminalInterpreter::BuildNotebook(Commands, CurrentHost, *State);
+}
+
+void UTerminalOsComponent::ConnectTo(FName Host, const FTerminalHost& Row)
+{
+	CurrentHost = Host;
+	PendingHost = NAME_None;
+	bAwaitingPassword = false;
+	AddLine(FString::Printf(TEXT("Connected to %s."), *Host.ToString()), ETerminalLineKind::System);
+	if (!Row.Banner.IsEmpty())
+	{
+		AddLines(Row.Banner.ToString(), ETerminalLineKind::System);
+	}
+	BroadcastNotebook();
+}
+
+void UTerminalOsComponent::TryConnect(const FString& Target)
+{
+	if (CurrentHost != LocalHost)
+	{
+		AddLine(FString::Printf(TEXT("Already connected to %s. Type 'disconnect' first."), *CurrentHost.ToString()), ETerminalLineKind::Error);
+		return;
+	}
+	const FName HostKey(*Target);
+	const FTerminalHost* Row = (Hosts && State) ? Hosts->FindRow<FTerminalHost>(HostKey, TEXT("TerminalOs"), false) : nullptr;
+	// ArrivalTag gates visibility: the host does not exist for the player until it is reached.
+	if (!Row || (Row->ArrivalTag.IsValid() && !State->HasTag(Row->ArrivalTag)))
+	{
+		AddLine(FString::Printf(TEXT("Host not found: %s."), *Target), ETerminalLineKind::Error);
+		return;
+	}
+	if (Row->Access == ETerminalHostAccess::Denied)
+	{
+		AddLine(TEXT("Access denied: unauthorized."), ETerminalLineKind::Error);
+		return;
+	}
+	if (Row->UnlockTag.IsValid() && State->HasTag(Row->UnlockTag))
+	{
+		ConnectTo(HostKey, *Row);
+		return;
+	}
+	PendingHost = HostKey;
+	bAwaitingPassword = true;
+	AddLine(TEXT("Password:"), ETerminalLineKind::System);
+}
+
+void UTerminalOsComponent::HandlePassword(const FString& Raw)
+{
+	const FName HostKey = PendingHost;
+	PendingHost = NAME_None;
+	bAwaitingPassword = false;
+	const FTerminalHost* Row = (Hosts && State) ? Hosts->FindRow<FTerminalHost>(HostKey, TEXT("TerminalOs"), false) : nullptr;
+	if (Row && TerminalInterpreter::Normalize(Raw) == TerminalInterpreter::Normalize(Row->Password))
+	{
+		if (Row->UnlockTag.IsValid())
+		{
+			State->AddTag(Row->UnlockTag);
+		}
+		ConnectTo(HostKey, *Row);
+	}
+	else
+	{
+		AddLine(TEXT("Access denied."), ETerminalLineKind::Error);
+	}
+	BroadcastTranscript();
+}
+
+void UTerminalOsComponent::SubmitInput(const FString& Raw)
+{
+	if (bAwaitingPassword)
+	{
+		HandlePassword(Raw);
+		return;
+	}
+
+	AddLine(GetPrompt() + Raw.TrimStartAndEnd(), ETerminalLineKind::Input);
+	const FString Norm = TerminalInterpreter::Normalize(Raw);
+	if (Norm.IsEmpty())
+	{
+		BroadcastTranscript();
+		return;
+	}
+
+	FName Id = NAME_None;
+	const FTerminalCommand* Row = nullptr;
+	if (State && Commands)
+	{
+		Id = TerminalInterpreter::FindCommand(Commands, CurrentHost, Norm);
+		if (!Id.IsNone())
+		{
+			Row = Commands->FindRow<FTerminalCommand>(Id, TEXT("TerminalOs"), false);
+		}
+	}
+	if (Row)
+	{
+		State->MarkContentRead(ContentTypes::Command, Id, FGameplayTag());
+		State->MarkContentRead(ContentTypes::TerminalUsed, Id, FGameplayTag());
+		for (const FName& Revealed : Row->RevealsCommands)
+		{
+			State->MarkContentRead(ContentTypes::Command, Revealed, FGameplayTag());
+		}
+		if (Row->ReachesTag.IsValid())
+		{
+			State->AddTag(Row->ReachesTag);
+		}
+	}
+
+	if (Norm == TEXT("help"))
+	{
+		for (const FTerminalNotebookEntry& Entry : GetNotebook())
+		{
+			AddLine(FString::Printf(TEXT("  %s  %s"), *Entry.Command, *Entry.Description.ToString()), ETerminalLineKind::Output);
+		}
+		AddLine(TEXT("Other commands may work if you know them."), ETerminalLineKind::Output);
+	}
+	else if (Norm == TEXT("clear"))
+	{
+		Transcript.Reset();
+	}
+	else if (Norm == TEXT("hostname"))
+	{
+		AddLine(CurrentHost == LocalHost ? LocalHostName : CurrentHost.ToString(), ETerminalLineKind::Output);
+	}
+	else if (Norm == TEXT("whoami"))
+	{
+		AddLine(UserName, ETerminalLineKind::Output);
+	}
+	else if (Norm == TEXT("connect") || Norm == TEXT("ssh"))
+	{
+		AddLine(TEXT("Usage: connect <server>"), ETerminalLineKind::Error);
+	}
+	else if (Norm.StartsWith(TEXT("connect ")) || Norm.StartsWith(TEXT("ssh ")))
+	{
+		int32 Space = INDEX_NONE;
+		Norm.FindChar(TEXT(' '), Space);
+		TryConnect(Norm.Mid(Space + 1));
+	}
+	else if (Norm == TEXT("disconnect") || Norm == TEXT("exit") || Norm == TEXT("logout"))
+	{
+		if (CurrentHost == LocalHost)
+		{
+			AddLine(TEXT("Not connected to a server."), ETerminalLineKind::Error);
+		}
+		else
+		{
+			AddLine(FString::Printf(TEXT("Connection to %s closed."), *CurrentHost.ToString()), ETerminalLineKind::System);
+			CurrentHost = LocalHost;
+			BroadcastNotebook();
+		}
+	}
+	else if (Row && State)
+	{
+		AddLines(TerminalInterpreter::ResolveOutput(*Row, *State).ToString(), ETerminalLineKind::Output);
+	}
+	else
+	{
+		AddLine(TEXT("Command not recognized. Type 'help' to see available commands."), ETerminalLineKind::Error);
+	}
+	BroadcastTranscript();
+}
