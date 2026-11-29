@@ -11,6 +11,6 @@ namespace ContentTypes
 	inline const FName App = TEXT("App");
 	/** A terminal command; the Id is its CommandId. Read means discovered. */
 	inline const FName Command = TEXT("Command");
-	/** Marks that a terminal was used on a computer. */
+	/** A terminal command; the Id is its CommandId. Marks that the command has been run at least once, which clears its NEW badge in the notebook. */
 	inline const FName TerminalUsed = TEXT("TerminalUsed");
 }

@@ -75,14 +75,14 @@ struct ARCH_OF_A_DEAD_SER_API FTerminalHost : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Terminal")
 	FString Password;
 
-	/** Reached on a successful login. */
+	/** Until this tag is reached, the host answers "Host not found". */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Terminal")
 	FGameplayTag ArrivalTag;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Terminal", meta = (MultiLine = true))
 	FText Banner;
 
-	/** The host can be reached only once this tag is reached. */
+	/** Reached on the first successful login; once reached, the host stops asking for a password. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Terminal")
 	FGameplayTag UnlockTag;
 };
