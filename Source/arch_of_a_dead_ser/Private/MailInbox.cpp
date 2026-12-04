@@ -8,7 +8,8 @@
 DEFINE_LOG_CATEGORY_STATIC(LogMailInbox, Log, All);
 
 TArray<FMailListItem> MailInbox::Build(const UDataTable* Table, const FGameplayTag& ComputerId,
-	const FGameplayTagContainer& ReachedTags, TFunctionRef<bool(FName MailId)> IsRead)
+	const FGameplayTagContainer& ReachedTags, TFunctionRef<bool(FName MailId)> IsRead,
+	TFunctionRef<bool(FName MailId)> IsDelivered)
 {
 	TArray<FMailListItem> Inbox;
 	if (!Table || !ComputerId.IsValid() || Table->GetRowStruct() != FMailEntry::StaticStruct())
@@ -26,7 +27,7 @@ TArray<FMailListItem> MailInbox::Build(const UDataTable* Table, const FGameplayT
 	TArray<FSortable> Rows;
 	Table->ForeachRow<FMailEntry>(TEXT("MailInbox::Build"), [&](const FName& RowName, const FMailEntry& Entry)
 	{
-		if (Entry.Availability.IsAvailable(ComputerId, ReachedTags))
+		if (Entry.Availability.IsAvailable(ComputerId, ReachedTags) && (!Entry.IsDelayed() || IsDelivered(RowName)))
 		{
 			FMailListItem Item;
 			Item.MailId = RowName;
@@ -49,6 +50,12 @@ TArray<FMailListItem> MailInbox::Build(const UDataTable* Table, const FGameplayT
 	return Inbox;
 }
 
+TArray<FMailListItem> MailInbox::Build(const UDataTable* Table, const FGameplayTag& ComputerId,
+	const FGameplayTagContainer& ReachedTags, TFunctionRef<bool(FName MailId)> IsRead)
+{
+	return Build(Table, ComputerId, ReachedTags, IsRead, [](FName) { return false; });
+}
+
 int32 MailInbox::CountUnread(const TArray<FMailListItem>& Inbox)
 {
 	return Algo::CountIf(Inbox, [](const FMailListItem& Item) { return !Item.bRead; });
@@ -58,8 +65,7 @@ TArray<FMailListItem> MailInbox::BuildFor(const UDataTable* Table, const FGamepl
 	const UInvestigationStateSubsystem* State)
 {
 	static const FGameplayTagContainer NoTags;
-	return Build(Table, ComputerId, State ? State->GetTags() : NoTags, [State, &ComputerId](FName MailId)
-	{
-		return State && State->IsContentRead(ContentTypes::Mail, MailId, ComputerId);
-	});
+	return Build(Table, ComputerId, State ? State->GetTags() : NoTags,
+		[State, &ComputerId](FName MailId) { return State && State->IsContentRead(ContentTypes::Mail, MailId, ComputerId); },
+		[State](FName MailId) { return State && State->IsMailDelivered(MailId); });
 }

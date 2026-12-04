@@ -14,6 +14,7 @@
 #include "InvestigationStateSubsystem.h"
 #include "MailApplication.h"
 #include "MailInbox.h"
+#include "Kismet/GameplayStatics.h"
 #include "MonitoringApplication.h"
 #include "Misc/ScopeExit.h"
 #include "UApplicationManager.h"
@@ -46,6 +47,7 @@ FString UOperatingSystemComponent::MakeEmailAddress(const FString& UserName)
 void UOperatingSystemComponent::BeginPlay()
 {
 	Super::BeginPlay();
+	BindMailNotifications();
 	if (bStartOnBeginPlay)
 	{
 		StartOS();
@@ -55,6 +57,7 @@ void UOperatingSystemComponent::BeginPlay()
 void UOperatingSystemComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	ShutdownOS();
+	UnbindMailNotifications();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -290,18 +293,73 @@ TArray<UApplicationDefinition*> UOperatingSystemComponent::GetInstalledApplicati
 	return Installed;
 }
 
-int32 UOperatingSystemComponent::GetUnreadMailCount() const
+UDataTable* UOperatingSystemComponent::FindMailTable() const
 {
 	for (const UApplicationDefinition* Definition : GetInstalledApplications())
 	{
 		if (Definition->ApplicationClass && Definition->ApplicationClass->IsChildOf<UMailApplication>())
 		{
-			const UMailApplication* MailDefaults = Definition->ApplicationClass->GetDefaultObject<UMailApplication>();
-			return MailInbox::CountUnread(MailInbox::BuildFor(MailDefaults->MailTable.LoadSynchronous(), ComputerId,
-				UInvestigationStateSubsystem::Get(this)));
+			return Definition->ApplicationClass->GetDefaultObject<UMailApplication>()->MailTable.LoadSynchronous();
 		}
 	}
-	return 0;
+	return nullptr;
+}
+
+int32 UOperatingSystemComponent::GetUnreadMailCount() const
+{
+	UDataTable* Table = FindMailTable();
+	return Table ? MailInbox::CountUnread(MailInbox::BuildFor(Table, ComputerId, UInvestigationStateSubsystem::Get(this))) : 0;
+}
+
+TSet<FName> UOperatingSystemComponent::CurrentMailIds() const
+{
+	TSet<FName> Ids;
+	for (const FMailListItem& Item : MailInbox::BuildFor(FindMailTable(), ComputerId, UInvestigationStateSubsystem::Get(this)))
+	{
+		Ids.Add(Item.MailId);
+	}
+	return Ids;
+}
+
+void UOperatingSystemComponent::BindMailNotifications()
+{
+	UInvestigationStateSubsystem* State = UInvestigationStateSubsystem::Get(this);
+	UDataTable* Table = FindMailTable();
+	if (!State || !Table || !ComputerId.IsValid())
+	{
+		return;
+	}
+	State->RegisterMailTable(Table);
+	MailTagAddedHandle = State->OnTagAddedNative.AddWeakLambda(this, [this](FGameplayTag) { CheckForNewMail(); });
+	MailDeliveredHandle = State->OnMailDeliveredNative.AddWeakLambda(this, [this](FName) { CheckForNewMail(); });
+	KnownMailIds = CurrentMailIds();
+}
+
+void UOperatingSystemComponent::UnbindMailNotifications()
+{
+	if (UInvestigationStateSubsystem* State = UInvestigationStateSubsystem::Get(this))
+	{
+		State->OnTagAddedNative.Remove(MailTagAddedHandle);
+		State->OnMailDeliveredNative.Remove(MailDeliveredHandle);
+	}
+	MailTagAddedHandle.Reset();
+	MailDeliveredHandle.Reset();
+}
+
+void UOperatingSystemComponent::CheckForNewMail()
+{
+	TSet<FName> Now = CurrentMailIds();
+	const int32 NewCount = Now.Difference(KnownMailIds).Num();
+	KnownMailIds = MoveTemp(Now);
+	if (NewCount == 0)
+	{
+		return;
+	}
+	if (NewMailSound && IsRunning() && GetOwner())
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, NewMailSound, GetOwner()->GetActorLocation());
+	}
+	OnNewMail.Broadcast(NewCount);
 }
 
 int32 UOperatingSystemComponent::GetAppBadgeCount(FName AppId) const

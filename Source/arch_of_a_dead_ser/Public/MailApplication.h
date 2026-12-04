@@ -60,10 +60,12 @@ private:
 	TSet<FName> KnownMailIds;
 	FDelegateHandle TagAddedHandle;
 	FDelegateHandle MailReadHandle;
+	FDelegateHandle MailDeliveredHandle;
 
 	void Bind(UDataTable* Table, FGameplayTag InComputerId, UInvestigationStateSubsystem* InState);
 	void Unbind();
-	void HandleTagAdded(FGameplayTag Tag);
+	/** Broadcasts when the set of arrived mail changed since the last check. */
+	void RefreshArrivals();
 	void HandleContentRead(FName ContentType, FName ContentId, FGameplayTag ReadComputerId);
 	void BroadcastChanged();
 	TSet<FName> CurrentMailIds() const;

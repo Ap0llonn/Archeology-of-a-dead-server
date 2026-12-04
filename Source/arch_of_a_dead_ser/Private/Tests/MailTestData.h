@@ -11,7 +11,7 @@ namespace MailTestData
 	inline FGameplayTag Tag(const TCHAR* Name) { return FGameplayTag::RequestGameplayTag(FName(Name)); }
 
 	inline void AddMail(UDataTable* Table, FName RowName, TArray<const TCHAR*> ComputerTags, int32 SortOrder,
-		const TCHAR* ArrivalTag = nullptr)
+		const TCHAR* ArrivalTag = nullptr, float ArrivalDelay = 0.f)
 	{
 		FMailEntry Entry;
 		Entry.Subject = FText::FromName(RowName);
@@ -25,6 +25,7 @@ namespace MailTestData
 		{
 			Entry.Availability.ArrivalTag = Tag(ArrivalTag);
 		}
+		Entry.ArrivalDelay = ArrivalDelay;
 		Table->AddRow(RowName, Entry);
 	}
 
@@ -38,6 +39,18 @@ namespace MailTestData
 		AddMail(Table, TEXT("C"), {TEXT("Computer.Dave")}, 20, TEXT("Incident.Debug.TestMail"));
 		AddMail(Table, TEXT("D"), {}, 99);
 		AddMail(Table, TEXT("E"), {TEXT("Computer.Test.Other")}, 50);
+		return Table;
+	}
+
+	/** Rows on Incident.Debug.TestMail for Dave: Now(0 s) Late(5 s) Soon(2 s); Untagged(no tag, 9 s, always present). */
+	inline UDataTable* MakeDelayedMailTable()
+	{
+		UDataTable* Table = NewObject<UDataTable>();
+		Table->RowStruct = FMailEntry::StaticStruct();
+		AddMail(Table, TEXT("Now"), {TEXT("Computer.Dave")}, 1, TEXT("Incident.Debug.TestMail"));
+		AddMail(Table, TEXT("Late"), {TEXT("Computer.Dave")}, 3, TEXT("Incident.Debug.TestMail"), 5.f);
+		AddMail(Table, TEXT("Soon"), {TEXT("Computer.Dave")}, 2, TEXT("Incident.Debug.TestMail"), 2.f);
+		AddMail(Table, TEXT("Untagged"), {TEXT("Computer.Dave")}, 0, nullptr, 9.f);
 		return Table;
 	}
 

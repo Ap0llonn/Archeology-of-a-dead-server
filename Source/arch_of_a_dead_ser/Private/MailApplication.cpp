@@ -37,7 +37,8 @@ void UMailApplication::Bind(UDataTable* Table, FGameplayTag InComputerId, UInves
 	State = InState;
 	if (State)
 	{
-		TagAddedHandle = State->OnTagAddedNative.AddUObject(this, &ThisClass::HandleTagAdded);
+		TagAddedHandle = State->OnTagAddedNative.AddWeakLambda(this, [this](FGameplayTag) { RefreshArrivals(); });
+		MailDeliveredHandle = State->OnMailDeliveredNative.AddWeakLambda(this, [this](FName) { RefreshArrivals(); });
 		MailReadHandle = State->OnContentReadNative.AddUObject(this, &ThisClass::HandleContentRead);
 	}
 	KnownMailIds = CurrentMailIds();
@@ -49,9 +50,11 @@ void UMailApplication::Unbind()
 	{
 		State->OnTagAddedNative.Remove(TagAddedHandle);
 		State->OnContentReadNative.Remove(MailReadHandle);
+		State->OnMailDeliveredNative.Remove(MailDeliveredHandle);
 	}
 	TagAddedHandle.Reset();
 	MailReadHandle.Reset();
+	MailDeliveredHandle.Reset();
 }
 
 TArray<FMailListItem> UMailApplication::GetInbox() const
@@ -88,7 +91,7 @@ int32 UMailApplication::GetUnreadCount() const
 	return MailInbox::CountUnread(GetInbox());
 }
 
-void UMailApplication::HandleTagAdded(FGameplayTag Tag)
+void UMailApplication::RefreshArrivals()
 {
 	TSet<FName> Now = CurrentMailIds();
 	if (Now.Num() != KnownMailIds.Num() || !Now.Includes(KnownMailIds))

@@ -32,6 +32,13 @@ struct ARCH_OF_A_DEAD_SER_API FMailEntry : public FTableRowBase
 	/** Which inboxes show this mail (ListedComputers; empty list = draft) and when it arrives. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mail")
 	FContentAvailability Availability;
+
+	/** Seconds after Availability's ArrivalTag is reached before this mail arrives. Ignored without an ArrivalTag. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mail", meta = (ClampMin = "0", Units = "s"))
+	float ArrivalDelay = 0.f;
+
+	/** True when this mail waits for a scheduled delivery after its arrival tag. */
+	bool IsDelayed() const { return ArrivalDelay > 0.f && Availability.ArrivalTag.IsValid(); }
 };
 
 USTRUCT(BlueprintType)

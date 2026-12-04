@@ -1,8 +1,11 @@
 #include "InvestigationStateSubsystem.h"
 
+#include "Engine/DataTable.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "GameFramework/WorldSettings.h"
 #include "HAL/IConsoleManager.h"
+#include "MailTypes.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogInvestigation, Log, All);
 
@@ -13,6 +16,28 @@ UInvestigationStateSubsystem* UInvestigationStateSubsystem::Get(const UObject* W
 	return GameInstance ? GameInstance->GetSubsystem<UInvestigationStateSubsystem>() : nullptr;
 }
 
+void UInvestigationStateSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	TickerHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this, [this](float DeltaSeconds)
+	{
+		const UGameInstance* GameInstance = GetGameInstance();
+		const UWorld* World = GameInstance ? GameInstance->GetWorld() : nullptr;
+		if (World && !World->IsPaused())
+		{
+			TickDeliveries(DeltaSeconds * World->GetWorldSettings()->GetEffectiveTimeDilation());
+		}
+		return true;
+	}));
+}
+
+void UInvestigationStateSubsystem::Deinitialize()
+{
+	FTSTicker::RemoveTicker(TickerHandle);
+	TickerHandle.Reset();
+	Super::Deinitialize();
+}
+
 bool UInvestigationStateSubsystem::AddTag(FGameplayTag Tag)
 {
 	if (!Tag.IsValid() || ReachedTags.HasTagExact(Tag))
@@ -20,6 +45,11 @@ bool UInvestigationStateSubsystem::AddTag(FGameplayTag Tag)
 		return false;
 	}
 	ReachedTags.AddTag(Tag);
+	const FGameplayTagContainer JustReached(Tag);
+	for (const UDataTable* Table : MailTables)
+	{
+		ScheduleDelayedMail(Table, JustReached);
+	}
 	OnTagAddedNative.Broadcast(Tag);
 	OnTagAdded.Broadcast(Tag);
 	return true;
@@ -69,6 +99,79 @@ bool UInvestigationStateSubsystem::IsContentReadAnywhere(FName ContentType, FNam
 		}
 	}
 	return false;
+}
+
+void UInvestigationStateSubsystem::RegisterMailTable(const UDataTable* Table)
+{
+	if (!Table || Table->GetRowStruct() != FMailEntry::StaticStruct() || MailTables.Contains(Table))
+	{
+		return;
+	}
+	MailTables.Add(Table);
+	ScheduleDelayedMail(Table, ReachedTags);
+}
+
+void UInvestigationStateSubsystem::ScheduleDelayedMail(const UDataTable* Table, const FGameplayTagContainer& Tags)
+{
+	Table->ForeachRow<FMailEntry>(TEXT("ScheduleDelayedMail"), [&](const FName& RowName, const FMailEntry& Entry)
+	{
+		if (Entry.IsDelayed() && Tags.HasTagExact(Entry.Availability.ArrivalTag) && !DeliveredMail.Contains(RowName)
+			&& !PendingMail.ContainsByPredicate([&RowName](const FPendingMail& Pending) { return Pending.MailId == RowName; }))
+		{
+			PendingMail.Add({RowName, Entry.ArrivalDelay});
+		}
+	});
+}
+
+void UInvestigationStateSubsystem::TickDeliveries(float DeltaSeconds)
+{
+	if (PendingMail.IsEmpty())
+	{
+		return;
+	}
+	TArray<FPendingMail> Due;
+	for (int32 Index = PendingMail.Num() - 1; Index >= 0; --Index)
+	{
+		FPendingMail& Pending = PendingMail[Index];
+		Pending.SecondsLeft -= DeltaSeconds;
+		if (Pending.SecondsLeft <= 0.0)
+		{
+			Due.Add(Pending);
+			PendingMail.RemoveAt(Index);
+		}
+	}
+	// Most overdue first keeps the scheduled order when one long frame covers several arrivals.
+	Due.Sort([](const FPendingMail& A, const FPendingMail& B)
+	{
+		return A.SecondsLeft != B.SecondsLeft ? A.SecondsLeft < B.SecondsLeft : A.MailId.LexicalLess(B.MailId);
+	});
+	for (const FPendingMail& Pending : Due)
+	{
+		DeliverMail(Pending.MailId);
+	}
+}
+
+bool UInvestigationStateSubsystem::DeliverMail(FName MailId)
+{
+	if (MailId.IsNone())
+	{
+		return false;
+	}
+	bool bAlreadyDelivered = false;
+	DeliveredMail.Add(MailId, &bAlreadyDelivered);
+	if (bAlreadyDelivered)
+	{
+		return false;
+	}
+	PendingMail.RemoveAll([&MailId](const FPendingMail& Pending) { return Pending.MailId == MailId; });
+	OnMailDeliveredNative.Broadcast(MailId);
+	OnMailDelivered.Broadcast(MailId);
+	return true;
+}
+
+bool UInvestigationStateSubsystem::IsMailDelivered(FName MailId) const
+{
+	return DeliveredMail.Contains(MailId);
 }
 
 static FAutoConsoleCommandWithWorldAndArgs GInvestigationAddTagCommand(
