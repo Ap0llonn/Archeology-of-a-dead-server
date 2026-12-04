@@ -1,0 +1,111 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "MaintenanceRebootSubsystem.generated.h"
+
+class UInvestigationStateSubsystem;
+class UShiftClockSubsystem;
+class UTerminalBroadcastSubsystem;
+
+/** Story tags of the maintenance-reboot beat (see the Story Email Timeline doc). */
+namespace MaintenanceTags
+{
+	ARCH_OF_A_DEAD_SER_API FGameplayTag NoticeSeen();
+	ARCH_OF_A_DEAD_SER_API FGameplayTag CancelReverted();
+	ARCH_OF_A_DEAD_SER_API FGameplayTag T60();
+	ARCH_OF_A_DEAD_SER_API FGameplayTag Rebooted();
+	/** Ray's code found: releases the Guided clock hold. */
+	ARCH_OF_A_DEAD_SER_API FGameplayTag RepositoryFound();
+	/** Traffic moved to the replacement server: the 10:00 reboot no longer matters. */
+	ARCH_OF_A_DEAD_SER_API FGameplayTag TrafficSwitched();
+	ARCH_OF_A_DEAD_SER_API FGameplayTag EndingProductionDown();
+	ARCH_OF_A_DEAD_SER_API FGameplayTag EndingLegacyRetired();
+}
+
+/** Result of a terminal line the maintenance beat understands. */
+struct FMaintenanceCommandResult
+{
+	bool bHandled = false;
+	bool bError = false;
+	/** The caller prints Text, then calls ScheduleRevert (cancel succeeded, for now). */
+	bool bScheduleRevert = false;
+	FString Text;
+};
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FMaintenanceDeadlineReached, bool, bProductionSurvived);
+DECLARE_MULTICAST_DELEGATE_OneParam(FMaintenanceDeadlineReachedNative, bool);
+
+/**
+ * The 10:00 patch-agent reboot of legacy01. Schedules the countdown broadcasts, holds the
+ * clock in Guided pace until Ray's code is found, answers the maintenance terminal commands,
+ * and at the deadline reaches Rebooted plus one ending tag depending on TrafficSwitched.
+ */
+UCLASS()
+class ARCH_OF_A_DEAD_SER_API UMaintenanceRebootSubsystem : public UWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	static UMaintenanceRebootSubsystem* Get(const UObject* WorldContextObject);
+
+	static constexpr int32 DeadlineMinute = 10 * 60;
+	static constexpr int32 GuidedHoldMinute = 9 * 60 + 45;
+	static constexpr float GuidedSecondsPerMinute = 15.f;
+	static constexpr float ExpertSecondsPerMinute = 10.f;
+	static constexpr float CancelRevertDelaySeconds = 5.f;
+
+	/** Host the reboot targets. */
+	static FName GetHost() { return TEXT("legacy01"); }
+
+	/** Guided (default): 15 s per minute and the 09:45 hold. Expert: 10 s per minute, no hold. */
+	UFUNCTION(BlueprintCallable, Category = "Maintenance")
+	void SetExpertPace(bool bExpert);
+
+	UFUNCTION(BlueprintPure, Category = "Maintenance")
+	bool HasRebooted() const { return bRebooted; }
+
+	/** Minutes until 10:00, or 0 once it has passed. */
+	UFUNCTION(BlueprintPure, Category = "Maintenance")
+	int32 GetMinutesRemaining() const;
+
+	/** Lines printed by the terminal on connecting to legacy01 (empty after the reboot). Reaches NoticeSeen. */
+	FString TakeConnectNotice();
+
+	/** Handles date, the schedule, cancel and stop-agent commands. Unhandled lines return bHandled false. */
+	FMaintenanceCommandResult RunCommand(FName CurrentHost, const FString& Normalized);
+
+	/** Patch agent puts the reboot back: after 5 s the first time, 1 s after that. */
+	void ScheduleRevert();
+
+	/** Fired once at 10:00. */
+	UPROPERTY(BlueprintAssignable, Category = "Maintenance")
+	FMaintenanceDeadlineReached OnDeadlineReached;
+
+	FMaintenanceDeadlineReachedNative OnDeadlineReachedNative;
+
+	void InitializeForTest(UShiftClockSubsystem* InClock, UTerminalBroadcastSubsystem* InBroadcasts, UInvestigationStateSubsystem* InState);
+
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Deinitialize() override;
+
+protected:
+	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
+
+private:
+	TWeakObjectPtr<UShiftClockSubsystem> Clock;
+	TWeakObjectPtr<UTerminalBroadcastSubsystem> Broadcasts;
+	TWeakObjectPtr<UInvestigationStateSubsystem> State;
+	FDelegateHandle MinuteHandle;
+	bool bRebooted = false;
+	bool bExpertPace = false;
+
+	void Setup(UShiftClockSubsystem* InClock, UTerminalBroadcastSubsystem* InBroadcasts, UInvestigationStateSubsystem* InState);
+	void ScheduleCountdown();
+	void ApplyPace();
+	void HandleMinute(int32 MinuteOfDay);
+	void SendRevert();
+	void Reach(FGameplayTag Tag) const;
+	bool Has(FGameplayTag Tag) const;
+};
