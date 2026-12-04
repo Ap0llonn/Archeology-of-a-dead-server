@@ -76,6 +76,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operating System|Login")
 	FString LoginPassword;
 
+	/** No login screen: the session starts signed in and logging out only closes the apps. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Operating System|Login", meta = (DisplayName = "No Password"))
+	bool bNoPassword = false;
+
 	/** With no explicit player, use the owning player controller or the first local player. */
 	UFUNCTION(BlueprintCallable, Category = "Operating System")
 	void StartOS(APlayerController* Player = nullptr);

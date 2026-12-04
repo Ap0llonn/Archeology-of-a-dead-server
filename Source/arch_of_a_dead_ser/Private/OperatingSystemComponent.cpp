@@ -118,13 +118,23 @@ void UOperatingSystemComponent::StartOS(APlayerController* Player)
 				*GetNameSafe(GetOwner()), *GetNameSafe(Definition));
 		}
 	}
-	SessionState = EComputerSessionState::Locked;
+	SessionState = bNoPassword ? EComputerSessionState::SignedIn : EComputerSessionState::Locked;
 	OnSessionStateChanged.Broadcast();
 }
 
 bool UOperatingSystemComponent::TryLogin(const FString& EnteredPassword)
 {
-	if (SessionState != EComputerSessionState::Locked || bChangingApplications || EnteredPassword.IsEmpty())
+	if (SessionState != EComputerSessionState::Locked || bChangingApplications)
+	{
+		return false;
+	}
+	if (bNoPassword)
+	{
+		SessionState = EComputerSessionState::SignedIn;
+		OnSessionStateChanged.Broadcast();
+		return SessionState == EComputerSessionState::SignedIn;
+	}
+	if (EnteredPassword.IsEmpty())
 	{
 		return false;
 	}
@@ -166,7 +176,8 @@ void UOperatingSystemComponent::LogOut()
 
 	bChangingApplications = true;
 	ON_SCOPE_EXIT { FinishApplicationOperation(); };
-	SessionState = EComputerSessionState::Locked;
+	// A station without a password never locks; logging out just clears its windows.
+	SessionState = bNoPassword ? EComputerSessionState::SignedIn : EComputerSessionState::Locked;
 	// Keep the installed definitions for the next login; release this session's windows and apps.
 	for (FName Id = WindowManager->GetFrontWindowId(); !Id.IsNone(); Id = WindowManager->GetFrontWindowId())
 	{
