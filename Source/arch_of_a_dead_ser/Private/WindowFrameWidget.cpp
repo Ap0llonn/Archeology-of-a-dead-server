@@ -21,6 +21,10 @@ void UWindowFrameWidget::NativeOnInitialized()
 	{
 		CloseButton->OnClicked.AddUniqueDynamic(this, &ThisClass::HandleCloseClicked);
 	}
+	if (MinimizeButton)
+	{
+		MinimizeButton->OnClicked.AddUniqueDynamic(this, &ThisClass::HandleMinimizeClicked);
+	}
 }
 
 void UWindowFrameWidget::SetupFrame(FName InAppId, const FText& Title, UApplicationWidgetBase* AppWidget)
@@ -39,6 +43,11 @@ void UWindowFrameWidget::SetupFrame(FName InAppId, const FText& Title, UApplicat
 void UWindowFrameWidget::HandleCloseClicked()
 {
 	OnCloseRequested.ExecuteIfBound();
+}
+
+void UWindowFrameWidget::HandleMinimizeClicked()
+{
+	OnMinimizeRequested.ExecuteIfBound();
 }
 
 FReply UWindowFrameWidget::NativeOnPreviewMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& MouseEvent)

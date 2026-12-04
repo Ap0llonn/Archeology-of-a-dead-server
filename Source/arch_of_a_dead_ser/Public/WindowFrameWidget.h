@@ -16,7 +16,7 @@ namespace WindowLayout
 		float TitleBarHeight);
 }
 
-/** Window chrome around an app widget: title bar (drag), title, close button and content slot. */
+/** Window chrome around an app widget: title bar (drag), title, minimize/close buttons and content slot. */
 UCLASS(Abstract, Blueprintable)
 class ARCH_OF_A_DEAD_SER_API UWindowFrameWidget : public UUserWidget
 {
@@ -28,6 +28,7 @@ public:
 
 	FSimpleDelegate OnFrameActivated;
 	FSimpleDelegate OnCloseRequested;
+	FSimpleDelegate OnMinimizeRequested;
 
 protected:
 	UPROPERTY(meta = (BindWidget))
@@ -38,6 +39,10 @@ protected:
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UButton> CloseButton;
+
+	/** Optional so older frame blueprints without a minimize button keep working. */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UButton> MinimizeButton;
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UNamedSlot> Content;
@@ -57,6 +62,9 @@ private:
 
 	UFUNCTION()
 	void HandleCloseClicked();
+
+	UFUNCTION()
+	void HandleMinimizeClicked();
 
 	/** Mouse position in the parent layer's local space; false when not in a canvas layer. */
 	bool GetLayerPoint(const FPointerEvent& MouseEvent, FVector2D& OutPoint, FVector2D& OutLayerSize) const;

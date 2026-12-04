@@ -13,6 +13,9 @@ class UWindowManager;
 class UCanvasPanel;
 class UWindowFrameWidget;
 class UTexture2D;
+class UDataTable;
+class UMailAttentionWatcher;
+class UMailApplication;
 
 UENUM(BlueprintType)
 enum class EComputerSessionState : uint8
@@ -24,6 +27,7 @@ enum class EComputerSessionState : uint8
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOperatingSystemApplicationsChanged);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FComputerSessionChanged);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FComputerUnreadMailChanged, bool, bHasUnreadMail);
 
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
 class ARCH_OF_A_DEAD_SER_API UOperatingSystemComponent : public UActorComponent
@@ -98,6 +102,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Operating System")
 	bool CloseApplication(FName AppId);
 
+	/** Hides the app's window without closing the app. LaunchApplication restores it. */
+	UFUNCTION(BlueprintCallable, Category = "Operating System")
+	bool MinimizeApplication(FName AppId);
+
 	UFUNCTION(BlueprintPure, Category = "Operating System")
 	bool IsRunning() const { return SessionState != EComputerSessionState::Off; }
 
@@ -118,6 +126,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Operating System|Mail")
 	int32 GetUnreadMailCount() const;
 
+	/** True while this station has mail the player hasn't read. Works whether or not the OS session runs. */
+	UFUNCTION(BlueprintPure, Category = "Operating System|Mail")
+	bool HasUnreadMail() const;
+
+	/** Fires when the station goes from no unread mail to some, or back. Drives the world monitor image. */
+	UPROPERTY(BlueprintAssignable, Category = "Operating System|Mail")
+	FComputerUnreadMailChanged OnUnreadMailChanged;
+
 	/** Desktop badge number for an installed app: unread mail for Mail, unacknowledged alerts for Monitoring, else 0. */
 	UFUNCTION(BlueprintPure, Category = "Operating System")
 	int32 GetAppBadgeCount(FName AppId) const;
@@ -136,6 +152,9 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UCanvasPanel> WindowHost;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UMailAttentionWatcher> MailWatcher;
+
 	TWeakObjectPtr<APlayerController> SessionPlayer;
 	EComputerSessionState SessionState = EComputerSessionState::Off;
 	bool bChangingApplications = false;
@@ -143,6 +162,10 @@ private:
 	bool bLogoutRequested = false;
 
 	void ApplyStationAppearance(UCanvasPanel* Host) const;
+	/** The installed Mail app's class defaults, or null when Mail isn't installed. */
+	const UMailApplication* FindMailDefaults() const;
+	/** The installed Mail app's table, or null when Mail isn't installed. */
+	UDataTable* FindMailTable() const;
 	APlayerController* ResolvePlayer() const;
 	void RequestWindowActivation(FName AppId);
 	void FinishApplicationOperation();

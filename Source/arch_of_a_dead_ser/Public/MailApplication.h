@@ -8,6 +8,7 @@
 
 class UDataTable;
 class UInvestigationStateSubsystem;
+class USoundBase;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FMailInboxChanged);
 DECLARE_MULTICAST_DELEGATE(FMailInboxChangedNative);
@@ -21,6 +22,10 @@ class ARCH_OF_A_DEAD_SER_API UMailApplication : public UApplicationBase
 public:
 	UPROPERTY(EditDefaultsOnly, Category = "Mail")
 	TSoftObjectPtr<UDataTable> MailTable;
+
+	/** Played once when an investigation step delivers new mail, however many stations receive it. */
+	UPROPERTY(EditDefaultsOnly, Category = "Mail")
+	TObjectPtr<USoundBase> NewMailSound;
 
 	UFUNCTION(BlueprintPure, Category = "Mail")
 	TArray<FMailListItem> GetInbox() const;

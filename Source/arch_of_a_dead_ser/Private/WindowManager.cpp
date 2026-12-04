@@ -39,6 +39,13 @@ bool UWindowManager::ShowWindow(APlayerController* Player, UApplicationDefinitio
 		}
 	}
 
+	if (MinimizedWindows.Remove(AppId) > 0)
+	{
+		if (UWindowFrameWidget* Frame = FindFrame(AppId))
+		{
+			Frame->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+		}
+	}
 	BringToFront(AppId);
 	UApplicationWidgetBase* Window = FindWindow(AppId);
 	if (!Window->HasUserFocus(Player) && !Window->HasUserFocusedDescendants(Player))
@@ -64,6 +71,7 @@ bool UWindowManager::AddWindow(FName AppId, const FText& Title, UApplicationWidg
 	Frame->SetupFrame(AppId, Title, AppWidget);
 	Frame->OnFrameActivated.BindUObject(this, &ThisClass::RequestActivation, AppId);
 	Frame->OnCloseRequested.BindLambda([this, AppId]() { OnCloseRequested.ExecuteIfBound(AppId); });
+	Frame->OnMinimizeRequested.BindLambda([this, AppId]() { OnMinimizeRequested.ExecuteIfBound(AppId); });
 
 	FPlacement& Placement = Placements.Add(AppId);
 	Placement.bFullscreen = bFullscreen;
@@ -157,6 +165,27 @@ void UWindowManager::ApplyZOrder()
 	}
 }
 
+void UWindowManager::MinimizeWindow(FName AppId)
+{
+	UWindowFrameWidget* Frame = Frames.FindRef(AppId);
+	if (!Frame || MinimizedWindows.Contains(AppId))
+	{
+		return;
+	}
+	MinimizedWindows.Add(AppId);
+	Frame->SetVisibility(ESlateVisibility::Collapsed);
+	// Behind every other window, so the visible ones keep their relative order above it.
+	WindowOrder.RemoveSingle(AppId);
+	WindowOrder.Insert(AppId, 0);
+	ApplyZOrder();
+
+	UApplicationWidgetBase* FrontWindow = FindWindow(GetFrontVisibleWindowId());
+	if (APlayerController* Player = FrontWindow ? FrontWindow->GetOwningPlayer() : nullptr)
+	{
+		FrontWindow->SetUserFocus(Player);
+	}
+}
+
 void UWindowManager::CloseWindow(FName AppId)
 {
 	UWindowFrameWidget* Frame = Frames.FindRef(AppId);
@@ -170,15 +199,17 @@ void UWindowManager::CloseWindow(FName AppId)
 	Windows.Remove(AppId);
 	Placements.Remove(AppId);
 	WindowOrder.RemoveSingle(AppId);
+	MinimizedWindows.Remove(AppId);
 	Frame->OnFrameActivated.Unbind();
 	Frame->OnCloseRequested.Unbind();
+	Frame->OnMinimizeRequested.Unbind();
 	Window->RequestActivation.Unbind();
 	Window->BindApplication(nullptr);
 	Frame->RemoveFromParent();
 
-	if (bWasFront && !WindowOrder.IsEmpty())
+	if (bWasFront && !GetFrontVisibleWindowId().IsNone())
 	{
-		UApplicationWidgetBase* FrontWindow = FindWindow(GetFrontWindowId());
+		UApplicationWidgetBase* FrontWindow = FindWindow(GetFrontVisibleWindowId());
 		if (APlayerController* Player = FrontWindow ? FrontWindow->GetOwningPlayer() : nullptr)
 		{
 			FrontWindow->SetUserFocus(Player);
@@ -190,6 +221,7 @@ void UWindowManager::Shutdown()
 {
 	OnActivationRequested.Unbind();
 	OnCloseRequested.Unbind();
+	OnMinimizeRequested.Unbind();
 	while (!WindowOrder.IsEmpty())
 	{
 		CloseWindow(WindowOrder.Last());
@@ -202,6 +234,18 @@ FName UWindowManager::GetFrontWindowId() const
 	return WindowOrder.IsEmpty() ? NAME_None : WindowOrder.Last();
 }
 
+FName UWindowManager::GetFrontVisibleWindowId() const
+{
+	for (int32 Index = WindowOrder.Num() - 1; Index >= 0; --Index)
+	{
+		if (!MinimizedWindows.Contains(WindowOrder[Index]))
+		{
+			return WindowOrder[Index];
+		}
+	}
+	return NAME_None;
+}
+
 UApplicationWidgetBase* UWindowManager::FindWindow(FName AppId) const
 {
 	return Windows.FindRef(AppId);
@@ -209,7 +253,7 @@ UApplicationWidgetBase* UWindowManager::FindWindow(FName AppId) const
 
 void UWindowManager::RequestActivation(FName AppId)
 {
-	if (AppId != GetFrontWindowId())
+	if (AppId != GetFrontVisibleWindowId())
 	{
 		OnActivationRequested.ExecuteIfBound(AppId);
 	}

@@ -12,6 +12,7 @@ class UWindowFrameWidget;
 
 DECLARE_DELEGATE_OneParam(FOnOSWindowActivationRequested, FName);
 DECLARE_DELEGATE_OneParam(FOnOSWindowCloseRequested, FName);
+DECLARE_DELEGATE_OneParam(FOnOSWindowMinimizeRequested, FName);
 
 /** Owns one computer's window frames, hosted in a canvas the OS screen provides. */
 UCLASS(BlueprintType)
@@ -27,6 +28,10 @@ public:
 	bool AddWindow(FName AppId, const FText& Title, UApplicationWidgetBase* AppWidget, FVector2D Size, bool bFullscreen);
 
 	void CloseWindow(FName AppId);
+
+	/** Hides the frame and sends it behind the others. ShowWindow restores it. */
+	void MinimizeWindow(FName AppId);
+	bool IsMinimized(FName AppId) const { return MinimizedWindows.Contains(AppId); }
 	void Shutdown();
 
 	/** New host: re-add open frames in order and place. Null: detach frames but keep them. */
@@ -35,6 +40,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Operating System|Windows")
 	FName GetFrontWindowId() const;
+
+	/** Topmost window that is not minimized, or None. */
+	FName GetFrontVisibleWindowId() const;
 
 	UFUNCTION(BlueprintPure, Category = "Operating System|Windows")
 	UApplicationWidgetBase* FindWindow(FName AppId) const;
@@ -46,6 +54,7 @@ public:
 
 	FOnOSWindowActivationRequested OnActivationRequested;
 	FOnOSWindowCloseRequested OnCloseRequested;
+	FOnOSWindowMinimizeRequested OnMinimizeRequested;
 
 private:
 	struct FPlacement
@@ -66,6 +75,7 @@ private:
 
 	TMap<FName, FPlacement> Placements;
 	TArray<FName> WindowOrder;
+	TSet<FName> MinimizedWindows;
 
 	void AttachFrame(FName AppId);
 	void SavePlacements();
