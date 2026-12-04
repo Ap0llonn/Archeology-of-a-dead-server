@@ -75,3 +75,36 @@ bool FWindowCaptureLostEndsDragTest::RunTest(const FString& Parameters)
 }
 
 #endif
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWindowMinimizeTest, "ArchDeadServer.Windows.MinimizeHidesAndSendsBack", WindowTests::Flags)
+bool FWindowMinimizeTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	ON_SCOPE_EXIT { World->DestroyWorld(false); };
+
+	UTestAppWidget* MailWidget = CreateWidget<UTestAppWidget>(World, UTestAppWidget::StaticClass());
+	UTestAppWidget* WikiWidget = CreateWidget<UTestAppWidget>(World, UTestAppWidget::StaticClass());
+	UTestAppWidget* Screen = CreateWidget<UTestAppWidget>(World, UTestAppWidget::StaticClass());
+	UCanvasPanel* Host = NewObject<UCanvasPanel>(Screen);
+
+	UWindowManager* Manager = NewObject<UWindowManager>();
+	Manager->FrameClass = UTestWindowFrame::StaticClass();
+	Manager->SetHost(Host);
+	Manager->AddWindow(TEXT("Mail"), FText::FromString(TEXT("Mail")), MailWidget, {820, 520}, false);
+	Manager->AddWindow(TEXT("Wiki"), FText::FromString(TEXT("Wiki")), WikiWidget, {820, 520}, false);
+	TestEqual(TEXT("Wiki is in front"), Manager->GetFrontVisibleWindowId(), FName(TEXT("Wiki")));
+
+	Manager->MinimizeWindow(TEXT("Wiki"));
+	TestTrue(TEXT("Wiki minimized"), Manager->IsMinimized(TEXT("Wiki")));
+	TestEqual(TEXT("Frame collapsed"), Manager->FindFrame(TEXT("Wiki"))->GetVisibility(), ESlateVisibility::Collapsed);
+	TestEqual(TEXT("Mail is now the front visible window"), Manager->GetFrontVisibleWindowId(), FName(TEXT("Mail")));
+	TestTrue(TEXT("Window still known"), Manager->FindWindow(TEXT("Wiki")) == WikiWidget);
+
+	Manager->MinimizeWindow(TEXT("Mail"));
+	TestTrue(TEXT("Nothing visible left"), Manager->GetFrontVisibleWindowId().IsNone());
+
+	Manager->CloseWindow(TEXT("Wiki"));
+	Manager->CloseWindow(TEXT("Mail"));
+	TestFalse(TEXT("Closing clears minimized state"), Manager->IsMinimized(TEXT("Wiki")));
+	return true;
+}

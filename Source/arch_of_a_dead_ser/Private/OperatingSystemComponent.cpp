@@ -7,14 +7,16 @@
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
 #include "ContentTypes.h"
+#include "Engine/DataTable.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "InvestigationStateSubsystem.h"
 #include "MailApplication.h"
+#include "MailAttentionWatcher.h"
+#include "MailNotificationSubsystem.h"
 #include "MailInbox.h"
-#include "Kismet/GameplayStatics.h"
 #include "MonitoringApplication.h"
 #include "Misc/ScopeExit.h"
 #include "UApplicationManager.h"
@@ -47,7 +49,29 @@ FString UOperatingSystemComponent::MakeEmailAddress(const FString& UserName)
 void UOperatingSystemComponent::BeginPlay()
 {
 	Super::BeginPlay();
-	BindMailNotifications();
+	MailWatcher = NewObject<UMailAttentionWatcher>(this);
+	MailWatcher->OnChanged.AddWeakLambda(this, [this](bool bHasUnread) { OnUnreadMailChanged.Broadcast(bHasUnread); });
+	MailWatcher->OnMailArrived.AddWeakLambda(this, [this](FGameplayTag ArrivalTag)
+	{
+		UWorld* World = GetWorld();
+		UMailNotificationSubsystem* Notifications = World ? World->GetSubsystem<UMailNotificationSubsystem>() : nullptr;
+		const UMailApplication* MailDefaults = FindMailDefaults();
+		if (Notifications && MailDefaults)
+		{
+			Notifications->NotifyMailArrived(ArrivalTag, MailDefaults->NewMailSound);
+		}
+	});
+	MailWatcher->OnMailDelivered.AddWeakLambda(this, [this](FName MailId)
+	{
+		UWorld* World = GetWorld();
+		UMailNotificationSubsystem* Notifications = World ? World->GetSubsystem<UMailNotificationSubsystem>() : nullptr;
+		const UMailApplication* MailDefaults = FindMailDefaults();
+		if (Notifications && MailDefaults)
+		{
+			Notifications->NotifyMailDelivered(MailId, MailDefaults->NewMailSound);
+		}
+	});
+	MailWatcher->Bind(FindMailTable(), ComputerId, UInvestigationStateSubsystem::Get(this));
 	if (bStartOnBeginPlay)
 	{
 		StartOS();
@@ -57,7 +81,11 @@ void UOperatingSystemComponent::BeginPlay()
 void UOperatingSystemComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	ShutdownOS();
-	UnbindMailNotifications();
+	if (MailWatcher)
+	{
+		MailWatcher->Unbind();
+		MailWatcher = nullptr;
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -77,6 +105,7 @@ void UOperatingSystemComponent::StartOS(APlayerController* Player)
 	WindowManager = NewObject<UWindowManager>(this);
 	WindowManager->OnActivationRequested.BindUObject(this, &ThisClass::RequestWindowActivation);
 	WindowManager->OnCloseRequested.BindWeakLambda(this, [this](FName AppId) { CloseApplication(AppId); });
+	WindowManager->OnMinimizeRequested.BindWeakLambda(this, [this](FName AppId) { MinimizeApplication(AppId); });
 	WindowManager->FrameClass = WindowFrameClass;
 	WindowManager->SetHost(WindowHost);
 
@@ -225,7 +254,22 @@ bool UOperatingSystemComponent::CloseApplication(FName AppId)
 	ON_SCOPE_EXIT { FinishApplicationOperation(); };
 	WindowManager->CloseWindow(AppId);
 	ApplicationManager->Close(AppId);
-	ApplicationManager->SetActiveApplication(WindowManager->GetFrontWindowId());
+	ApplicationManager->SetActiveApplication(WindowManager->GetFrontVisibleWindowId());
+	OnApplicationsChanged.Broadcast();
+	return true;
+}
+
+bool UOperatingSystemComponent::MinimizeApplication(FName AppId)
+{
+	if (SessionState != EComputerSessionState::SignedIn || bChangingApplications || !ApplicationManager->FindApplication(AppId)
+		|| !WindowManager->FindFrame(AppId) || WindowManager->IsMinimized(AppId))
+	{
+		return false;
+	}
+	bChangingApplications = true;
+	ON_SCOPE_EXIT { FinishApplicationOperation(); };
+	WindowManager->MinimizeWindow(AppId);
+	ApplicationManager->SetActiveApplication(WindowManager->GetFrontVisibleWindowId());
 	OnApplicationsChanged.Broadcast();
 	return true;
 }
@@ -293,16 +337,22 @@ TArray<UApplicationDefinition*> UOperatingSystemComponent::GetInstalledApplicati
 	return Installed;
 }
 
-UDataTable* UOperatingSystemComponent::FindMailTable() const
+const UMailApplication* UOperatingSystemComponent::FindMailDefaults() const
 {
 	for (const UApplicationDefinition* Definition : GetInstalledApplications())
 	{
 		if (Definition->ApplicationClass && Definition->ApplicationClass->IsChildOf<UMailApplication>())
 		{
-			return Definition->ApplicationClass->GetDefaultObject<UMailApplication>()->MailTable.LoadSynchronous();
+			return Definition->ApplicationClass->GetDefaultObject<UMailApplication>();
 		}
 	}
 	return nullptr;
+}
+
+UDataTable* UOperatingSystemComponent::FindMailTable() const
+{
+	const UMailApplication* MailDefaults = FindMailDefaults();
+	return MailDefaults ? MailDefaults->MailTable.LoadSynchronous() : nullptr;
 }
 
 int32 UOperatingSystemComponent::GetUnreadMailCount() const
@@ -311,55 +361,9 @@ int32 UOperatingSystemComponent::GetUnreadMailCount() const
 	return Table ? MailInbox::CountUnread(MailInbox::BuildFor(Table, ComputerId, UInvestigationStateSubsystem::Get(this))) : 0;
 }
 
-TSet<FName> UOperatingSystemComponent::CurrentMailIds() const
+bool UOperatingSystemComponent::HasUnreadMail() const
 {
-	TSet<FName> Ids;
-	for (const FMailListItem& Item : MailInbox::BuildFor(FindMailTable(), ComputerId, UInvestigationStateSubsystem::Get(this)))
-	{
-		Ids.Add(Item.MailId);
-	}
-	return Ids;
-}
-
-void UOperatingSystemComponent::BindMailNotifications()
-{
-	UInvestigationStateSubsystem* State = UInvestigationStateSubsystem::Get(this);
-	UDataTable* Table = FindMailTable();
-	if (!State || !Table || !ComputerId.IsValid())
-	{
-		return;
-	}
-	State->RegisterMailTable(Table);
-	MailTagAddedHandle = State->OnTagAddedNative.AddWeakLambda(this, [this](FGameplayTag) { CheckForNewMail(); });
-	MailDeliveredHandle = State->OnMailDeliveredNative.AddWeakLambda(this, [this](FName) { CheckForNewMail(); });
-	KnownMailIds = CurrentMailIds();
-}
-
-void UOperatingSystemComponent::UnbindMailNotifications()
-{
-	if (UInvestigationStateSubsystem* State = UInvestigationStateSubsystem::Get(this))
-	{
-		State->OnTagAddedNative.Remove(MailTagAddedHandle);
-		State->OnMailDeliveredNative.Remove(MailDeliveredHandle);
-	}
-	MailTagAddedHandle.Reset();
-	MailDeliveredHandle.Reset();
-}
-
-void UOperatingSystemComponent::CheckForNewMail()
-{
-	TSet<FName> Now = CurrentMailIds();
-	const int32 NewCount = Now.Difference(KnownMailIds).Num();
-	KnownMailIds = MoveTemp(Now);
-	if (NewCount == 0)
-	{
-		return;
-	}
-	if (NewMailSound && IsRunning() && GetOwner())
-	{
-		UGameplayStatics::PlaySoundAtLocation(this, NewMailSound, GetOwner()->GetActorLocation());
-	}
-	OnNewMail.Broadcast(NewCount);
+	return MailWatcher ? MailWatcher->HasUnreadMail() : GetUnreadMailCount() > 0;
 }
 
 int32 UOperatingSystemComponent::GetAppBadgeCount(FName AppId) const
