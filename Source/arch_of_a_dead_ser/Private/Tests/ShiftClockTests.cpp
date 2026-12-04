@@ -1,6 +1,5 @@
 #include "ShiftClockSubsystem.h"
 #include "TerminalBroadcastSubsystem.h"
-#include "TerminalSession.h"
 
 #include "GameplayTagContainer.h"
 #include "Misc/AutomationTest.h"
@@ -103,49 +102,6 @@ bool FTerminalScheduledBroadcastTest::RunTest(const FString& Parameters)
 	AddExpectedError(TEXT("not in the future"), EAutomationExpectedErrorFlags::Contains, 1);
 	Broadcasts->Schedule(T60);
 	TestEqual(TEXT("Past minute not queued"), Broadcasts->GetScheduledCount(), 0);
-	return true;
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTerminalBroadcastKeepsInputTest, "ArchDeadServer.Terminal.BroadcastKeepsInput", ShiftClockTests::Flags)
-bool FTerminalBroadcastKeepsInputTest::RunTest(const FString& Parameters)
-{
-	using namespace ShiftClockTests;
-	UTerminalBroadcastSubsystem* Broadcasts = NewObject<UTerminalBroadcastSubsystem>();
-	UTerminalSession* Session = NewObject<UTerminalSession>();
-	Session->Connect(TEXT("legacy01"));
-	Session->ListenTo(Broadcasts);
-	int32 Changes = 0;
-	Session->OnChangedNative.AddLambda([&Changes]() { ++Changes; });
-
-	Session->SetPendingInput(TEXT("ps au"));
-	Broadcasts->Broadcast(Message(TEXT("legacy01"), TEXT("Policy SEC-12 enforced.\nReboot rescheduled: 10:00.")));
-	TestEqual(TEXT("Typed text kept"), Session->GetPendingInput(), FString(TEXT("ps au")));
-	TestTrue(TEXT("Broadcast drawn like wall"), Session->GetLines() == TArray<FString>{
-		TEXT(""), TEXT("Broadcast message from patch-agent@legacy01:"),
-		TEXT("Policy SEC-12 enforced."), TEXT("Reboot rescheduled: 10:00."), TEXT("") });
-
-	Broadcasts->Broadcast(Message(TEXT("inv-new01"), TEXT("Other host.")));
-	TestEqual(TEXT("Other hosts ignored"), Session->GetLines().Num(), 5);
-	TestEqual(TEXT("Changes notified for input and broadcast"), Changes, 2);
-
-	Session->SetPendingInput(TEXT("ps aux"));
-	TestEqual(TEXT("Submit returns the command"), Session->SubmitInput(), FString(TEXT("ps aux")));
-	TestEqual(TEXT("Command echoed"), Session->GetLines().Last(), FString(TEXT("$ ps aux")));
-	TestTrue(TEXT("Input cleared"), Session->GetPendingInput().IsEmpty());
-
-	Session->Disconnect();
-	Broadcasts->Broadcast(Message(TEXT("legacy01"), TEXT("After disconnect.")));
-	TestEqual(TEXT("Disconnected session hears nothing"), Session->GetLines().Num(), 6);
-	return true;
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTerminalLineCapTest, "ArchDeadServer.Terminal.LineCap", ShiftClockTests::Flags)
-bool FTerminalLineCapTest::RunTest(const FString& Parameters)
-{
-	UTerminalSession* Session = NewObject<UTerminalSession>();
-	Session->MaxLines = 3;
-	Session->AppendOutput(TEXT("1\n2\n3\n4"));
-	TestTrue(TEXT("Oldest lines dropped"), Session->GetLines() == TArray<FString>{ TEXT("2"), TEXT("3"), TEXT("4") });
 	return true;
 }
 

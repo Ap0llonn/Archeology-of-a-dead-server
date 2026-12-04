@@ -4,6 +4,7 @@
 #include "Engine/DataTable.h"
 #include "Engine/GameInstance.h"
 #include "InvestigationStateSubsystem.h"
+#include "TerminalBroadcastSubsystem.h"
 #include "TerminalInterpreter.h"
 
 namespace
@@ -15,12 +16,14 @@ void UTerminalOsComponent::BeginPlay()
 {
 	Super::BeginPlay();
 	Bind(UInvestigationStateSubsystem::Get(this));
+	ListenToBroadcasts(UTerminalBroadcastSubsystem::Get(this));
 	Boot();
 }
 
 void UTerminalOsComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	Unbind();
+	StopListeningToBroadcasts();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -53,6 +56,40 @@ void UTerminalOsComponent::Unbind()
 	ContentReadHandle.Reset();
 	TagAddedHandle.Reset();
 	State = nullptr;
+}
+
+void UTerminalOsComponent::ListenToBroadcasts(UTerminalBroadcastSubsystem* InBroadcasts)
+{
+	StopListeningToBroadcasts();
+	if (InBroadcasts)
+	{
+		Broadcasts = InBroadcasts;
+		BroadcastHandle = InBroadcasts->OnBroadcastNative.AddUObject(this, &UTerminalOsComponent::HandleBroadcast);
+	}
+}
+
+void UTerminalOsComponent::StopListeningToBroadcasts()
+{
+	if (UTerminalBroadcastSubsystem* Channel = Broadcasts.Get())
+	{
+		Channel->OnBroadcastNative.Remove(BroadcastHandle);
+	}
+	Broadcasts.Reset();
+	BroadcastHandle.Reset();
+}
+
+void UTerminalOsComponent::HandleBroadcast(const FTerminalBroadcast& Broadcast)
+{
+	// Like wall(1): only sessions logged in to that host see it. The local console hears nothing.
+	if (CurrentHost == LocalHost || Broadcast.Host != CurrentHost)
+	{
+		return;
+	}
+	AddLine(FString(), ETerminalLineKind::Broadcast);
+	AddLine(FString::Printf(TEXT("Broadcast message from %s@%s:"), *Broadcast.Sender, *CurrentHost.ToString()), ETerminalLineKind::Broadcast);
+	AddLines(Broadcast.Message, ETerminalLineKind::Broadcast);
+	AddLine(FString(), ETerminalLineKind::Broadcast);
+	BroadcastTranscript();
 }
 
 void UTerminalOsComponent::HandleStateChanged()

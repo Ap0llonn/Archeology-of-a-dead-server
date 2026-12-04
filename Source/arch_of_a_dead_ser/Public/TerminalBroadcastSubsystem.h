@@ -51,7 +51,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FTerminalBroadcastSentNative, const FTermina
 
 /**
  * Pushes output to terminals that didn't ask for it. The incident logic sends broadcasts
- * directly or schedules them against the shift clock; terminal sessions on the host show them.
+ * directly or schedules them against the shift clock; terminals connected to the host show them.
  */
 UCLASS()
 class ARCH_OF_A_DEAD_SER_API UTerminalBroadcastSubsystem : public UWorldSubsystem

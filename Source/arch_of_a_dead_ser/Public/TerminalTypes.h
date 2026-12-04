@@ -93,7 +93,9 @@ enum class ETerminalLineKind : uint8
 	Input,
 	Output,
 	Error,
-	System
+	System,
+	/** Pushed by the server, not asked for (wall messages such as the patch-agent countdown). */
+	Broadcast
 };
 
 USTRUCT(BlueprintType)

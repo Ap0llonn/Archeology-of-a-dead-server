@@ -137,6 +137,10 @@ void UTerminalScreenWidgetBase::RebuildTranscript()
 			{
 				Color = ErrorColor;
 			}
+			else if (Line.Kind == ETerminalLineKind::Broadcast)
+			{
+				Color = NewAccentColor;
+			}
 			Block->SetColorAndOpacity(FSlateColor(Color));
 			TranscriptBox->AddChild(Block);
 		}
