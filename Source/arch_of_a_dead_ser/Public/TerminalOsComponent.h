@@ -7,6 +7,9 @@
 
 class UDataTable;
 class UInvestigationStateSubsystem;
+class UTerminalBroadcastSubsystem;
+class UMaintenanceRebootSubsystem;
+struct FTerminalBroadcast;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FTerminalChanged);
 
@@ -64,6 +67,12 @@ public:
 
 	void InitializeForTest(UDataTable* InCommands, UDataTable* InHosts, UInvestigationStateSubsystem* InState);
 
+	/** Receive wall messages from this broadcast channel. BeginPlay uses the world's; tests pass their own. */
+	void ListenToBroadcasts(UTerminalBroadcastSubsystem* InBroadcasts);
+
+	/** Source of the 10:00 reboot notice and commands. BeginPlay uses the world's; tests pass their own. */
+	void UseMaintenance(UMaintenanceRebootSubsystem* InMaintenance);
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -71,6 +80,10 @@ protected:
 private:
 	void Bind(UInvestigationStateSubsystem* InState);
 	void Unbind();
+	void StopListeningToBroadcasts();
+	void HandleBroadcast(const FTerminalBroadcast& Broadcast);
+	void HandleTagAdded(FGameplayTag Tag);
+	bool TryMaintenanceCommand(const FString& Normalized);
 
 	void AddLine(const FString& Text, ETerminalLineKind Kind);
 	void AddLines(const FString& Text, ETerminalLineKind Kind);
@@ -93,4 +106,9 @@ private:
 
 	FDelegateHandle ContentReadHandle;
 	FDelegateHandle TagAddedHandle;
+
+	TWeakObjectPtr<UTerminalBroadcastSubsystem> Broadcasts;
+	FDelegateHandle BroadcastHandle;
+
+	TWeakObjectPtr<UMaintenanceRebootSubsystem> Maintenance;
 };

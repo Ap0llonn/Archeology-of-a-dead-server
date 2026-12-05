@@ -348,6 +348,106 @@ Do not add repeated confirmation dialogs that make the action impossible
 to perform accidentally. The warning should primarily come from the
 world: emails, wiki pages, labels, and the player's investigation.
 
+### Scheduled maintenance reboot
+
+A security patch reboots every Linux host at 10:00 in-world. `legacy01`
+has no exception, so at 10:00 the patch agent runs the same sequence as
+a manual `reboot` (steps 1 to 5 above). This is the investigation's
+clock. Story context and emails: "The maintenance reboot" section of the
+BCL IT Story Email Timeline.
+
+**Discovery.** The first time the player connects to `legacy01`, the
+console prints the pending reboot before the prompt:
+
+``` text
+legacy01 — Local Console
+Connected.
+
+Broadcast message from patch-agent@legacy01:
+Scheduled maintenance (policy SEC-12): reboot at 10:00.
+No exception on file for this host.
+
+$
+```
+
+This reaches `Incident.Maintenance.NoticeSeen`.
+
+**Commands on `legacy01`:**
+
+  ------------------------------------------------------------------------
+  Player intent           Accepted commands        Result
+  ----------------------- ------------------------ -----------------------
+  Check the time left     `date`, `time`           Current in-world time
+                                                   and, once the notice is
+                                                   seen, time until the
+                                                   reboot.
+
+  See the scheduled       `shutdown --show`,       Reboot time, owner
+  reboot                  `maintenance`,           (`patch-agent`), policy
+                          `schedule`               SEC-12, "no exception
+                                                   on file".
+
+  Cancel the reboot       `shutdown -c`,           "Shutdown cancelled."
+                          `cancel reboot`          Then the revert below.
+
+  Stop the patch agent    `systemctl stop          "Permission denied:
+                          patch-agent`,            patch-agent is
+                          `stop patch-agent`,      protected by policy
+                          `kill <agent pid>`       SEC-12."
+  ------------------------------------------------------------------------
+
+**The false win.** `shutdown -c` really prints success. Five seconds
+later, whatever the player is doing, the agent interrupts:
+
+``` text
+Shutdown cancelled.
+
+$ ps aux
+
+Broadcast message from patch-agent@legacy01:
+Policy SEC-12 enforced. Host skipped its maintenance window.
+Reboot rescheduled: 10:00.
+```
+
+This reaches `Incident.Maintenance.CancelReverted`. Further
+`shutdown -c` attempts print the same revert immediately, without the
+five-second gap. The patch agent appears in `ps aux` as `patch-agent`
+once the notice is seen.
+
+**Countdown broadcasts.** At 09:00, 09:30, 09:45, 09:55 and 09:59 the
+connected console prints a broadcast, mid-input if necessary. Typed
+text is kept and redrawn below the message. 09:00 also reaches
+`Incident.Maintenance.T60` (the live Patch Manager reminder email).
+
+``` text
+Broadcast message from patch-agent@legacy01:
+The system is going down for reboot in 15 minutes.
+```
+
+**At 10:00.**
+
+-   Production traffic still on `legacy01` → the reboot sequence runs,
+    the logs name `patch-agent` as the initiator, then Game Over.
+-   Traffic already switched to the replacement server → the agent
+    reboots `legacy01` anyway. `inventory-sync` dies and nothing breaks.
+    This is a payoff beat: the server everyone was afraid to touch
+    finally goes down, and it no longer matters.
+
+There is no command that removes the deadline. The only defence is
+finishing the migration. Do not hint this directly; the player learns
+it from Jeremy's FAQ email ("hosts out of service are skipped").
+
+**Clock.** `BP_IncidentManager` owns the in-world clock and the 10:00
+deadline. It fires the countdown events, which the terminal shows as
+broadcasts. First-pass tuning: 15 real seconds per in-world minute in
+Guided, 10 in Expert. In Guided, the clock holds at 09:45 until the
+replacement repository has been found, so a slow player never loses
+before the way out is known.
+
+**Implementation needs.** The terminal must accept asynchronous output
+(broadcasts pushed by the Incident Manager), not only output returned
+by a command. The OS needs a visible clock.
+
 ### Recovery and migration
 
 The replacement server can expose a small set of simplified commands:
@@ -433,6 +533,8 @@ Build the system incrementally.
 ### Milestone 4 --- Consequences and migration
 
 -   `reboot` and Game Over.
+-   Scheduled maintenance reboot: in-world clock, countdown
+    broadcasts, cancel-and-revert.
 -   Network investigation commands.
 -   VLAN correction.
 -   Replacement-server deployment commands.

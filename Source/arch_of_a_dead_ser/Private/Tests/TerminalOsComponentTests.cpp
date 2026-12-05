@@ -4,6 +4,7 @@
 #include "Engine/GameInstance.h"
 #include "InvestigationStateSubsystem.h"
 #include "Misc/AutomationTest.h"
+#include "TerminalBroadcastSubsystem.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -206,6 +207,40 @@ bool FTerminalNotebookRefreshesOnReadTest::RunTest(const FString& Parameters)
 	F.Term->OnNotebookChangedNative.AddLambda([&Count]() { ++Count; });
 	F.State->MarkContentRead(ContentTypes::Mail, TEXT("DanPw"), TerminalTestData::Tag(TEXT("Computer.Dan")));
 	TestTrue(TEXT("notebook raised"), Count >= 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTerminalBroadcastTest, "ArchDeadServer.Terminal.Broadcast", TerminalOsTests::Flags)
+bool FTerminalBroadcastTest::RunTest(const FString& Parameters)
+{
+	TerminalOsTests::FFixture F;
+	UTerminalBroadcastSubsystem* Channel = NewObject<UTerminalBroadcastSubsystem>();
+	F.Term->ListenToBroadcasts(Channel);
+
+	FTerminalBroadcast Wall;
+	Wall.Host = TEXT("legacy01");
+	Wall.Sender = TEXT("patch-agent");
+	Wall.Message = TEXT("Policy SEC-12 enforced.\nReboot rescheduled: 10:00.");
+
+	const int32 LocalCount = F.Term->GetTranscript().Num();
+	Channel->Broadcast(Wall);
+	TestEqual(TEXT("Local console hears nothing"), F.Term->GetTranscript().Num(), LocalCount);
+
+	F.Unlock();
+	int32 Changes = 0;
+	F.Term->OnTranscriptChangedNative.AddLambda([&Changes]() { ++Changes; });
+	const int32 Before = F.Term->GetTranscript().Num();
+	Channel->Broadcast(Wall);
+	const TArray<FTerminalLine>& Lines = F.Term->GetTranscript();
+	TestEqual(TEXT("Five lines added"), Lines.Num(), Before + 5);
+	TestEqual(TEXT("Header"), Lines[Before + 1].Text.ToString(), FString(TEXT("Broadcast message from patch-agent@legacy01:")));
+	TestEqual(TEXT("Message split"), Lines[Before + 3].Text.ToString(), FString(TEXT("Reboot rescheduled: 10:00.")));
+	TestEqual(TEXT("Broadcast kind"), Lines[Before + 2].Kind, ETerminalLineKind::Broadcast);
+	TestEqual(TEXT("Screen told once"), Changes, 1);
+
+	Wall.Host = TEXT("inv-new01");
+	Channel->Broadcast(Wall);
+	TestEqual(TEXT("Other hosts ignored"), F.Term->GetTranscript().Num(), Before + 5);
 	return true;
 }
 

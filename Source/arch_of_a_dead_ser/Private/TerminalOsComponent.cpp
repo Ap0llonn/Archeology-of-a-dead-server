@@ -4,6 +4,8 @@
 #include "Engine/DataTable.h"
 #include "Engine/GameInstance.h"
 #include "InvestigationStateSubsystem.h"
+#include "MaintenanceRebootSubsystem.h"
+#include "TerminalBroadcastSubsystem.h"
 #include "TerminalInterpreter.h"
 
 namespace
@@ -15,12 +17,15 @@ void UTerminalOsComponent::BeginPlay()
 {
 	Super::BeginPlay();
 	Bind(UInvestigationStateSubsystem::Get(this));
+	ListenToBroadcasts(UTerminalBroadcastSubsystem::Get(this));
+	UseMaintenance(UMaintenanceRebootSubsystem::Get(this));
 	Boot();
 }
 
 void UTerminalOsComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	Unbind();
+	StopListeningToBroadcasts();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -39,7 +44,7 @@ void UTerminalOsComponent::Bind(UInvestigationStateSubsystem* InState)
 	if (State)
 	{
 		ContentReadHandle = State->OnContentReadNative.AddWeakLambda(this, [this](FName, FName, FGameplayTag) { HandleStateChanged(); });
-		TagAddedHandle = State->OnTagAddedNative.AddWeakLambda(this, [this](FGameplayTag) { HandleStateChanged(); });
+		TagAddedHandle = State->OnTagAddedNative.AddUObject(this, &UTerminalOsComponent::HandleTagAdded);
 	}
 }
 
@@ -53,6 +58,77 @@ void UTerminalOsComponent::Unbind()
 	ContentReadHandle.Reset();
 	TagAddedHandle.Reset();
 	State = nullptr;
+}
+
+void UTerminalOsComponent::ListenToBroadcasts(UTerminalBroadcastSubsystem* InBroadcasts)
+{
+	StopListeningToBroadcasts();
+	if (InBroadcasts)
+	{
+		Broadcasts = InBroadcasts;
+		BroadcastHandle = InBroadcasts->OnBroadcastNative.AddUObject(this, &UTerminalOsComponent::HandleBroadcast);
+	}
+}
+
+void UTerminalOsComponent::StopListeningToBroadcasts()
+{
+	if (UTerminalBroadcastSubsystem* Channel = Broadcasts.Get())
+	{
+		Channel->OnBroadcastNative.Remove(BroadcastHandle);
+	}
+	Broadcasts.Reset();
+	BroadcastHandle.Reset();
+}
+
+void UTerminalOsComponent::HandleBroadcast(const FTerminalBroadcast& Broadcast)
+{
+	// Like wall(1): only sessions logged in to that host see it. The local console hears nothing.
+	if (CurrentHost == LocalHost || Broadcast.Host != CurrentHost)
+	{
+		return;
+	}
+	AddLine(FString(), ETerminalLineKind::Broadcast);
+	AddLine(FString::Printf(TEXT("Broadcast message from %s@%s:"), *Broadcast.Sender, *CurrentHost.ToString()), ETerminalLineKind::Broadcast);
+	AddLines(Broadcast.Message, ETerminalLineKind::Broadcast);
+	AddLine(FString(), ETerminalLineKind::Broadcast);
+	BroadcastTranscript();
+}
+
+void UTerminalOsComponent::HandleTagAdded(FGameplayTag Tag)
+{
+	if (Tag == MaintenanceTags::Rebooted() && CurrentHost == UMaintenanceRebootSubsystem::GetHost())
+	{
+		AddLine(FString::Printf(TEXT("Connection to %s closed by remote host."), *CurrentHost.ToString()), ETerminalLineKind::System);
+		CurrentHost = LocalHost;
+		BroadcastTranscript();
+	}
+	HandleStateChanged();
+}
+
+void UTerminalOsComponent::UseMaintenance(UMaintenanceRebootSubsystem* InMaintenance)
+{
+	Maintenance = InMaintenance;
+}
+
+bool UTerminalOsComponent::TryMaintenanceCommand(const FString& Normalized)
+{
+	UMaintenanceRebootSubsystem* Reboot = Maintenance.Get();
+	if (!Reboot)
+	{
+		return false;
+	}
+	const FMaintenanceCommandResult Result = Reboot->RunCommand(CurrentHost, Normalized);
+	if (!Result.bHandled)
+	{
+		return false;
+	}
+	AddLines(Result.Text, Result.bError ? ETerminalLineKind::Error : ETerminalLineKind::Output);
+	if (Result.bScheduleRevert)
+	{
+		BroadcastTranscript();
+		Reboot->ScheduleRevert();
+	}
+	return true;
 }
 
 void UTerminalOsComponent::HandleStateChanged()
@@ -129,6 +205,15 @@ void UTerminalOsComponent::ConnectTo(FName Host, const FTerminalHost& Row)
 	if (!Row.Banner.IsEmpty())
 	{
 		AddLines(Row.Banner.ToString(), ETerminalLineKind::System);
+	}
+	if (UMaintenanceRebootSubsystem* Reboot = Maintenance.Get(); Reboot && Host == UMaintenanceRebootSubsystem::GetHost())
+	{
+		const FString Notice = Reboot->TakeConnectNotice();
+		if (!Notice.IsEmpty())
+		{
+			AddLine(FString(), ETerminalLineKind::Broadcast);
+			AddLines(Notice, ETerminalLineKind::Broadcast);
+		}
 	}
 	BroadcastNotebook();
 }
@@ -266,6 +351,9 @@ void UTerminalOsComponent::SubmitInput(const FString& Raw)
 			CurrentHost = LocalHost;
 			BroadcastNotebook();
 		}
+	}
+	else if (TryMaintenanceCommand(Norm))
+	{
 	}
 	else if (Row && State)
 	{
