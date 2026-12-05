@@ -12,7 +12,8 @@ const FName UFirstShiftObjective::WelcomeMailId(TEXT("Welcome_Nicolas"));
 const FName UFirstShiftObjective::WikiAppId(TEXT("Wiki"));
 const FName UFirstShiftObjective::MonitoringAppId(TEXT("Monitoring"));
 const FName UFirstShiftObjective::IncidentStartTag(TEXT("Incident.Legacy01.Start"));
-const FName UFirstShiftObjective::InvestigateTaskId(TEXT("InvestigateLegacy01"));
+const FName UFirstShiftObjective::ConnectedTag(TEXT("Incident.Legacy01.Connected"));
+const FName UFirstShiftObjective::AccessLegacy01TaskId(TEXT("AccessLegacy01"));
 
 namespace FirstShift
 {
@@ -37,6 +38,7 @@ void UFirstShiftObjective::Initialize(FSubsystemCollectionBase& Collection)
 	Objectives->AddTask(FirstShift::MonitoringTask, LOCTEXT("Monitoring", "Open the monitoring dashboard"));
 
 	ContentReadHandle = State->OnContentReadNative.AddUObject(this, &ThisClass::HandleContentRead);
+	TagAddedHandle = State->OnTagAddedNative.AddUObject(this, &ThisClass::HandleTagAdded);
 }
 
 void UFirstShiftObjective::Deinitialize()
@@ -48,8 +50,10 @@ void UFirstShiftObjective::Deinitialize()
 	if (UInvestigationStateSubsystem* State = GetGameInstance()->GetSubsystem<UInvestigationStateSubsystem>())
 	{
 		State->OnContentReadNative.Remove(ContentReadHandle);
+		State->OnTagAddedNative.Remove(TagAddedHandle);
 	}
 	ContentReadHandle.Reset();
+	TagAddedHandle.Reset();
 	Super::Deinitialize();
 }
 
@@ -93,7 +97,25 @@ void UFirstShiftObjective::StartLegacy01Incident()
 	if (UObjectiveSubsystem* Objectives = GameInstance->GetSubsystem<UObjectiveSubsystem>())
 	{
 		Objectives->SetObjective(LOCTEXT("IncidentTitle", "legacy01 unreachable"));
-		Objectives->AddTask(InvestigateTaskId, LOCTEXT("Investigate", "Find out why legacy01 is unreachable"));
+		Objectives->AddTask(AccessLegacy01TaskId, LOCTEXT("AccessLegacy01", "Access legacy01"));
+		// The player may already have logged in before the incident started.
+		UInvestigationStateSubsystem* State = GameInstance->GetSubsystem<UInvestigationStateSubsystem>();
+		if (State && State->HasTag(FGameplayTag::RequestGameplayTag(ConnectedTag, /*ErrorIfNotFound*/ false)))
+		{
+			Objectives->CompleteTask(AccessLegacy01TaskId);
+		}
+	}
+}
+
+void UFirstShiftObjective::HandleTagAdded(FGameplayTag Tag)
+{
+	if (Tag.GetTagName() != ConnectedTag)
+	{
+		return;
+	}
+	if (UObjectiveSubsystem* Objectives = GetGameInstance()->GetSubsystem<UObjectiveSubsystem>())
+	{
+		Objectives->CompleteTask(AccessLegacy01TaskId);
 	}
 }
 
