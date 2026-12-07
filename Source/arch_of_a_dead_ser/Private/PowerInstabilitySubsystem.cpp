@@ -36,6 +36,20 @@ float UPowerInstabilitySubsystem::ComputeInstability(float PreciseMinuteOfDay)
 	return FMath::Clamp((PreciseMinuteOfDay - (Deadline - WarningMinutes)) / WarningMinutes, 0.f, 1.f);
 }
 
+float UPowerInstabilitySubsystem::ComputeTickVolumeScale(float PreciseMinuteOfDay)
+{
+	const float Instability = ComputeInstability(PreciseMinuteOfDay);
+	if (Instability > 0.f)
+	{
+		return FMath::Lerp(1.f, MaxTickVolumeScale, Instability);
+	}
+	// Geometric, so the rise sounds even.
+	constexpr float Start = UShiftClockSubsystem::DefaultStartMinuteOfDay;
+	constexpr float Warning = UMaintenanceRebootSubsystem::DeadlineMinute - WarningMinutes;
+	const float Progress = FMath::Clamp((PreciseMinuteOfDay - Start) / (Warning - Start), 0.f, 1.f);
+	return FMath::Pow(StartTickVolumeScale, 1.f - Progress);
+}
+
 float UPowerInstabilitySubsystem::ComputeLightLevel(float Instability, float TimeSeconds, float Seed)
 {
 	if (Instability <= 0.f)
@@ -68,9 +82,44 @@ void UPowerInstabilitySubsystem::Initialize(FSubsystemCollectionBase& Collection
 	Collection.InitializeDependency<UShiftClockSubsystem>();
 }
 
+void UPowerInstabilitySubsystem::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+	for (TActorIterator<AActor> It(&InWorld); It; ++It)
+	{
+		It->ForEachComponent<UAudioComponent>(false, [this](UAudioComponent* Audio)
+		{
+			if (Audio->Sound && Audio->Sound->GetPathName() == PowerInstability::TickSound)
+			{
+				Ticks.Add({ Audio, Audio->VolumeMultiplier });
+			}
+		});
+	}
+	UpdateTickVolume();
+	UE_LOG(LogPowerInstability, Display, TEXT("%d clocks ticking."), Ticks.Num());
+}
+
+void UPowerInstabilitySubsystem::UpdateTickVolume()
+{
+	const UShiftClockSubsystem* Clock = UShiftClockSubsystem::Get(this);
+	if (!Clock)
+	{
+		return;
+	}
+	const float Scale = ComputeTickVolumeScale(Clock->GetPreciseMinuteOfDay());
+	for (const FTick& Tick : Ticks)
+	{
+		if (UAudioComponent* Audio = Tick.Audio.Get())
+		{
+			Audio->SetVolumeMultiplier(Tick.BaseVolume * Scale);
+		}
+	}
+}
+
 void UPowerInstabilitySubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	UpdateTickVolume();
 	const UShiftClockSubsystem* Clock = UShiftClockSubsystem::Get(this);
 	const float Instability = Clock ? ComputeInstability(Clock->GetPreciseMinuteOfDay()) : 0.f;
 	if (Instability > 0.f)
@@ -78,7 +127,7 @@ void UPowerInstabilitySubsystem::Tick(float DeltaTime)
 		if (!bActive)
 		{
 			bActive = true;
-			Collect();
+			CollectLights();
 			SetFastLighting(true);
 		}
 		Apply(Instability);
@@ -91,9 +140,9 @@ void UPowerInstabilitySubsystem::Tick(float DeltaTime)
 	}
 }
 
-void UPowerInstabilitySubsystem::Collect()
+void UPowerInstabilitySubsystem::CollectLights()
 {
-	if (Lights.Num() > 0 || Ticks.Num() > 0)
+	if (Lights.Num() > 0)
 	{
 		return;
 	}
@@ -120,15 +169,8 @@ void UPowerInstabilitySubsystem::Collect()
 				LightLevels.Add(1.f);
 			}
 		});
-		It->ForEachComponent<UAudioComponent>(false, [this](UAudioComponent* Audio)
-		{
-			if (Audio->Sound && Audio->Sound->GetPathName() == PowerInstability::TickSound)
-			{
-				Ticks.Add({ Audio, Audio->VolumeMultiplier });
-			}
-		});
 	}
-	UE_LOG(LogPowerInstability, Display, TEXT("Power unstable: %d lights, %d clocks."), Lights.Num(), Ticks.Num());
+	UE_LOG(LogPowerInstability, Display, TEXT("Power unstable: %d lights."), Lights.Num());
 }
 
 void UPowerInstabilitySubsystem::Apply(float Instability)
@@ -145,13 +187,6 @@ void UPowerInstabilitySubsystem::Apply(float Instability)
 			Lights[Index]->SetScalarParameterValue(PowerInstability::StrengthParameter,
 				// Cubed: the lamps are far brighter than white on screen, so a visible dip has to go very low.
 				LightStrengths[Index] * FMath::Cube(LightLevels[Index]));
-		}
-	}
-	for (const FTick& Tick : Ticks)
-	{
-		if (UAudioComponent* Audio = Tick.Audio.Get())
-		{
-			Audio->SetVolumeMultiplier(Tick.BaseVolume * FMath::Lerp(1.f, MaxTickVolumeScale, Instability));
 		}
 	}
 }

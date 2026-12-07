@@ -10,7 +10,8 @@ class UMaterialInstanceDynamic;
 
 /**
  * The last ten in-world minutes before the 10:00 reboot: the ceiling lights flicker more and more,
- * and the wall clocks tick louder. Steady before 09:50 and from 10:00 on.
+ * steady before 09:50 and from 10:00 on.
+ * The wall clocks tick very softly at the start of the shift, then louder and louder.
  * Finds the lights by their mesh and material (M_Light) and the clocks by their tick sound, so nothing has
  * to be placed or set up in the level.
  */
@@ -21,17 +22,23 @@ class ARCH_OF_A_DEAD_SER_API UPowerInstabilitySubsystem : public UTickableWorldS
 
 public:
 	static constexpr float WarningMinutes = 10.f;
+	/** Tick volume when the shift starts, relative to the volume set on the clock: barely there. */
+	static constexpr float StartTickVolumeScale = 0.1f;
 	/** Tick volume at 10:00, relative to the volume set on the clock. */
 	static constexpr float MaxTickVolumeScale = 3.f;
 
 	/** 0 before 09:50, rising to 1 just before 10:00, then 0 again. */
 	static float ComputeInstability(float PreciseMinuteOfDay);
 
+	/** StartTickVolumeScale at the start of the shift, 1 at 09:50, MaxTickVolumeScale just before 10:00, then 1. */
+	static float ComputeTickVolumeScale(float PreciseMinuteOfDay);
+
 	/** Brightness of one light, 0 (off) to 1 (normal). Seed sets lights apart from each other. */
 	static float ComputeLightLevel(float Instability, float TimeSeconds, float Seed);
 
 	// UTickableWorldSubsystem
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override;
 
@@ -58,7 +65,8 @@ private:
 	TArray<FTick> Ticks;
 	bool bActive = false;
 
-	void Collect();
+	void CollectLights();
+	void UpdateTickVolume();
 	void SetFastLighting(bool bEnabled);
 	void Apply(float Instability);
 };

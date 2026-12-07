@@ -28,6 +28,21 @@ bool FPowerInstabilityWindowTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPowerInstabilityTickVolumeTest, "ArchDeadServer.PowerInstability.TickVolume", PowerInstabilityTests::Flags)
+bool FPowerInstabilityTickVolumeTest::RunTest(const FString& Parameters)
+{
+	auto At = [](float Minutes) { return UPowerInstabilitySubsystem::ComputeTickVolumeScale(Minutes); };
+	TestEqual(TEXT("Very soft at the start"), At(UShiftClockSubsystem::DefaultStartMinuteOfDay), UPowerInstabilitySubsystem::StartTickVolumeScale);
+	TestEqual(TEXT("Normal at 09:50"), At(590.f), 1.f);
+	TestTrue(TEXT("Loudest just before 10:00"), At(599.9f) > 2.9f);
+	TestEqual(TEXT("Normal at 10:00"), At(600.f), 1.f);
+	for (int32 Minute = 455; Minute < 600; ++Minute)
+	{
+		TestTrue(TEXT("Never drops before 10:00"), At(Minute) > At(Minute - 1));
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPowerInstabilityEscalatesTest, "ArchDeadServer.PowerInstability.Escalates", PowerInstabilityTests::Flags)
 bool FPowerInstabilityEscalatesTest::RunTest(const FString& Parameters)
 {
