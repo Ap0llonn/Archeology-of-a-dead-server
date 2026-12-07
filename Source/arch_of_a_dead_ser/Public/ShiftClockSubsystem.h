@@ -24,6 +24,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Shift Clock")
 	int32 GetMinuteOfDay() const { return CurrentMinute; }
 
+	/** Like GetMinuteOfDay, but with the part of the current minute already played. */
+	UFUNCTION(BlueprintPure, Category = "Shift Clock")
+	float GetPreciseMinuteOfDay() const { return CurrentMinute + FMath::Clamp(SecondsIntoMinute / SecondsPerGameMinute, 0.f, 1.f); }
+
 	/** 24-hour "HH:MM". */
 	UFUNCTION(BlueprintPure, Category = "Shift Clock")
 	FText GetTimeText() const { return FormatMinuteOfDay(GetMinuteOfDay()); }
