@@ -16,7 +16,9 @@ namespace MaintenanceTags
 	ARCH_OF_A_DEAD_SER_API FGameplayTag CancelReverted();
 	ARCH_OF_A_DEAD_SER_API FGameplayTag T60();
 	ARCH_OF_A_DEAD_SER_API FGameplayTag Rebooted();
-	/** Ray's code found: releases the Guided clock hold. */
+	/** The legacy01 incident begins: starts the 15-minute countdown. */
+	ARCH_OF_A_DEAD_SER_API FGameplayTag IncidentStart();
+	/** Ray's code found. */
 	ARCH_OF_A_DEAD_SER_API FGameplayTag RepositoryFound();
 	/** Traffic moved to the replacement server: the 10:00 reboot no longer matters. */
 	ARCH_OF_A_DEAD_SER_API FGameplayTag TrafficSwitched();
@@ -38,8 +40,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FMaintenanceDeadlineReached, bool, b
 DECLARE_MULTICAST_DELEGATE_OneParam(FMaintenanceDeadlineReachedNative, bool);
 
 /**
- * The 10:00 patch-agent reboot of legacy01. Schedules the countdown broadcasts, holds the
- * clock in Guided pace until Ray's code is found, answers the maintenance terminal commands,
+ * The 10:00 patch-agent reboot of legacy01. Keeps the clock from passing 09:45 until the incident
+ * starts, then paces it so 10:00 falls CountdownSeconds later. Schedules the broadcasts, answers the maintenance terminal commands,
  * and at the deadline reaches Rebooted plus one ending tag depending on TrafficSwitched.
  */
 UCLASS()
@@ -51,7 +53,10 @@ public:
 	static UMaintenanceRebootSubsystem* Get(const UObject* WorldContextObject);
 
 	static constexpr int32 DeadlineMinute = 10 * 60;
-	static constexpr int32 GuidedHoldMinute = 9 * 60 + 45;
+	/** The clock waits here if the incident hasn't started yet. */
+	static constexpr int32 HoldMinute = 9 * 60 + 45;
+	/** Real time the player gets from the start of the incident to the reboot. */
+	static constexpr float CountdownSeconds = 15.f * 60.f;
 	static constexpr float GuidedSecondsPerMinute = 15.f;
 	static constexpr float ExpertSecondsPerMinute = 10.f;
 	static constexpr float CancelRevertDelaySeconds = 5.f;
@@ -59,7 +64,7 @@ public:
 	/** Host the reboot targets. */
 	static FName GetHost() { return TEXT("legacy01"); }
 
-	/** Guided (default): 15 s per minute and the 09:45 hold. Expert: 10 s per minute, no hold. */
+	/** Clock pace before the incident. Guided (default): 15 s per minute. Expert: 10 s. The countdown is the same in both. */
 	UFUNCTION(BlueprintCallable, Category = "Maintenance")
 	void SetExpertPace(bool bExpert);
 
@@ -98,12 +103,16 @@ private:
 	TWeakObjectPtr<UTerminalBroadcastSubsystem> Broadcasts;
 	TWeakObjectPtr<UInvestigationStateSubsystem> State;
 	FDelegateHandle MinuteHandle;
+	FDelegateHandle TagAddedHandle;
+	bool bCountdownStarted = false;
 	bool bRebooted = false;
 	bool bExpertPace = false;
 
 	void Setup(UShiftClockSubsystem* InClock, UTerminalBroadcastSubsystem* InBroadcasts, UInvestigationStateSubsystem* InState);
 	void ScheduleCountdown();
 	void ApplyPace();
+	void StartCountdown();
+	void HandleTagAdded(FGameplayTag Tag);
 	void HandleMinute(int32 MinuteOfDay);
 	void SendRevert();
 	void Reach(FGameplayTag Tag) const;

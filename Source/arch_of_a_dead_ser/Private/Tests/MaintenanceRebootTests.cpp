@@ -158,8 +158,30 @@ bool FMaintenancePaceTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Guided holds the clock"), F.Clock->HasHold());
 	TestEqual(TEXT("Guided pace"), F.Clock->GetSecondsPerGameMinute(), 15.f);
 	F.Reboot->SetExpertPace(true);
-	TestFalse(TEXT("Expert has no hold"), F.Clock->HasHold());
+	TestTrue(TEXT("Expert also waits for the incident"), F.Clock->HasHold());
 	TestEqual(TEXT("Expert pace"), F.Clock->GetSecondsPerGameMinute(), 10.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaintenanceCountdownTest, "ArchDeadServer.Maintenance.Countdown", MaintenanceTests::Flags)
+bool FMaintenanceCountdownTest::RunTest(const FString& Parameters)
+{
+	// Seconds of play before the incident: early, mid-minute, and long past the 09:45 hold.
+	for (const float Before : { 0.f, 307.f, 7200.f })
+	{
+		MaintenanceTests::FFixture F;
+		F.Clock->Advance(Before);
+		TestFalse(TEXT("No reboot before the incident"), F.Reboot->HasRebooted());
+		F.State->AddTag(MaintenanceTags::IncidentStart());
+		F.Reboot->SetExpertPace(true);
+		for (int32 Second = 0; Second < 899; ++Second)
+		{
+			F.Clock->Advance(1.f);
+		}
+		TestFalse(TEXT("Still up after 14:59"), F.Reboot->HasRebooted());
+		F.Clock->Advance(1.5f);
+		TestTrue(TEXT("Rebooted after 15 minutes"), F.Reboot->HasRebooted());
+	}
 	return true;
 }
 

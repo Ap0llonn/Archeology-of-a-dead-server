@@ -14,6 +14,7 @@ namespace MaintenanceTags
 	FGameplayTag CancelReverted() { return Request(TEXT("Incident.Maintenance.CancelReverted")); }
 	FGameplayTag T60() { return Request(TEXT("Incident.Maintenance.T60")); }
 	FGameplayTag Rebooted() { return Request(TEXT("Incident.Maintenance.Rebooted")); }
+	FGameplayTag IncidentStart() { return Request(TEXT("Incident.Legacy01.Start")); }
 	FGameplayTag RepositoryFound() { return Request(TEXT("Incident.Migration.RepositoryFound")); }
 	FGameplayTag TrafficSwitched() { return Request(TEXT("Incident.Migration.TrafficSwitched")); }
 	FGameplayTag EndingProductionDown() { return Request(TEXT("Incident.Ending.ProductionDown")); }
@@ -56,6 +57,10 @@ void UMaintenanceRebootSubsystem::Deinitialize()
 	{
 		InClock->OnMinuteChangedNative.Remove(MinuteHandle);
 	}
+	if (UInvestigationStateSubsystem* InState = State.Get())
+	{
+		InState->OnTagAddedNative.Remove(TagAddedHandle);
+	}
 	Super::Deinitialize();
 }
 
@@ -81,6 +86,14 @@ void UMaintenanceRebootSubsystem::Setup(UShiftClockSubsystem* InClock, UTerminal
 	if (InClock)
 	{
 		MinuteHandle = InClock->OnMinuteChangedNative.AddUObject(this, &UMaintenanceRebootSubsystem::HandleMinute);
+	}
+	if (InState)
+	{
+		TagAddedHandle = InState->OnTagAddedNative.AddUObject(this, &UMaintenanceRebootSubsystem::HandleTagAdded);
+	}
+	if (Has(MaintenanceTags::IncidentStart()))
+	{
+		StartCountdown();
 	}
 }
 
@@ -121,18 +134,33 @@ void UMaintenanceRebootSubsystem::SetExpertPace(bool bExpert)
 void UMaintenanceRebootSubsystem::ApplyPace()
 {
 	UShiftClockSubsystem* InClock = Clock.Get();
-	if (!InClock)
+	if (!InClock || bCountdownStarted)
 	{
 		return;
 	}
 	InClock->SetSecondsPerGameMinute(bExpertPace ? ExpertSecondsPerMinute : GuidedSecondsPerMinute);
-	if (bExpertPace)
+	InClock->HoldAt(HoldMinute, MaintenanceTags::IncidentStart());
+}
+
+void UMaintenanceRebootSubsystem::StartCountdown()
+{
+	UShiftClockSubsystem* InClock = Clock.Get();
+	if (!InClock || bCountdownStarted || bRebooted)
 	{
-		InClock->ClearHold();
+		return;
 	}
-	else if (!Has(MaintenanceTags::RepositoryFound()))
+	bCountdownStarted = true;
+	InClock->ClearHold();
+	// Restart the current minute so the countdown lasts exactly CountdownSeconds.
+	InClock->SetMinuteOfDay(InClock->GetMinuteOfDay());
+	InClock->SetSecondsPerGameMinute(CountdownSeconds / FMath::Max(GetMinutesRemaining(), 1));
+}
+
+void UMaintenanceRebootSubsystem::HandleTagAdded(FGameplayTag Tag)
+{
+	if (Tag == MaintenanceTags::IncidentStart())
 	{
-		InClock->HoldAt(GuidedHoldMinute, MaintenanceTags::RepositoryFound());
+		StartCountdown();
 	}
 }
 

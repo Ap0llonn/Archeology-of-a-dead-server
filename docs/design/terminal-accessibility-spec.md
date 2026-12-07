@@ -439,10 +439,11 @@ it from Jeremy's FAQ email ("hosts out of service are skipped").
 
 **Clock.** `BP_IncidentManager` owns the in-world clock and the 10:00
 deadline. It fires the countdown events, which the terminal shows as
-broadcasts. First-pass tuning: 15 real seconds per in-world minute in
-Guided, 10 in Expert. In Guided, the clock holds at 09:45 until the
-replacement repository has been found, so a slow player never loses
-before the way out is known.
+broadcasts. The player gets 15 real minutes from
+the start of the incident (`Incident.Legacy01.Start`) to the reboot, in
+both Guided and Expert. Before that the clock runs at 15 real seconds
+per in-world minute (10 in Expert) and waits at 09:45. When the incident
+starts, the clock is re-paced so 10:00 falls exactly 15 minutes later.
 
 **Implementation needs.** The terminal must accept asynchronous output
 (broadcasts pushed by the Incident Manager), not only output returned
