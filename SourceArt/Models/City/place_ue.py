@@ -34,17 +34,17 @@ for n in ("Buildings", "Skyline"):
         c.set_editor_property(p, v)
     c.set_collision_profile_name("NoCollision")     # after the edits above, which reset it
 
-# The template's 80 m grey floor stays as collision but is no longer drawn; a copy just the size of the office replaces it
+# The template's 80 m grey floor stays as collision but is no longer drawn
 for a in eas.get_all_level_actors():
     if a.get_actor_label() == "Floor" and isinstance(a, unreal.StaticMeshActor):
-        f = a.static_mesh_component
-        f.set_editor_property("visible", False)
-        f.set_editor_property("hidden_in_game", True)
-        c = put(f.static_mesh.get_path_name(), "City_OfficeSlab", (-492, -300, 0), (.152, .175, 1))
-        for i, mat in enumerate(f.get_materials()):
-            c.set_material(i, mat)
+        a.static_mesh_component.set_editor_property("visible", False)
+        a.static_mesh_component.set_editor_property("hidden_in_game", True)
         break
 else:
     unreal.log_error("no Floor actor")
+# 09:30 sun, matching the shift
+for a in eas.get_all_level_actors():
+    if isinstance(a, unreal.DirectionalLight):
+        a.set_actor_rotation(unreal.Rotator(0, -30, -115), False)
 if __name__ == "__main__" and not globals().get("DRY") and not les.save_current_level():
     unreal.log_error("could not save " + MAP)
