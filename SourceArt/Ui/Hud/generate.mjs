@@ -40,5 +40,13 @@ render('T_Hud_Bullet', 8, 8, `<rect width="8" height="8" fill="${C.accent}"/>`);
 // 1px line used by the header rule and the strike-through (tinted in UMG).
 render('T_Hud_Line', 4, 4, `<rect width="4" height="4" fill="#ffffff"/>`);
 
+// Interact hand: replaces the crosshair over interactable objects. White with a soft dark rim so it
+// reads on light walls; WBP_Hud's InteractHand image sets the overall transparency.
+const hand = (color, grow) => `<g fill="${color}" stroke="${color}" stroke-linecap="round" stroke-linejoin="round">` +
+  [['M25 36L21.5 16', 6.6], ['M32 34L31.5 10', 6.8], ['M39 35L41.5 14', 6.6], ['M45 40L50 23', 6], ['M25 51L12.5 36.5', 7]]
+    .map(([d, w]) => `<path d="${d}" stroke-width="${w + grow}"/>`).join('') +
+  `<path d="M24 36L46 37Q47 48 42.5 54Q39 58 33 58Q27 58 23.5 52Z" stroke-width="${4 + grow}"/></g>`;
+render('T_Hud_Hand', 64, 64, `<g opacity="0.45">${hand('#000000', 2.4)}</g>${hand('#ffffff', 0)}`);
+
 writeFileSync(new URL('manifest.json', out), JSON.stringify(manifest, null, 2));
 console.log(Object.keys(manifest).length, 'images');

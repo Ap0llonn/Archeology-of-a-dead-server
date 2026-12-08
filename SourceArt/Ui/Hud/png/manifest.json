@@ -33,5 +33,12 @@
       4
     ],
     "margin": null
+  },
+  "T_Hud_Hand": {
+    "size": [
+      64,
+      64
+    ],
+    "margin": null
   }
 }
