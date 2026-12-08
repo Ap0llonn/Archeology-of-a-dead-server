@@ -208,8 +208,9 @@ if not exists("WBP_MainMenu"):
     s.set_padding(unreal.Margin(0, 4, 0, 56))
 
     click = unreal.load_asset("/Game/Sounds/Computer/S_MouseClick")
-    for name, label in (("NewGame", "New Game"), ("Continue", "Continue"), ("Options", "Options"), ("Quit", "Quit")):
-        box, s = add(unreal.SizeBox, "Box_" + name, col)
+
+    def button(parent, name, label):
+        box, s = add(unreal.SizeBox, "Box_" + name, parent)
         box.set_width_override(340)
         box.set_height_override(56)
         s.set_horizontal_alignment(unreal.HorizontalAlignment.H_ALIGN_LEFT)
@@ -233,16 +234,71 @@ if not exists("WBP_MainMenu"):
         s.set_padding(unreal.Margin(18, 0, 0, 0))
         s.set_horizontal_alignment(unreal.HorizontalAlignment.H_ALIGN_LEFT)
         s.set_vertical_alignment(unreal.VerticalAlignment.V_ALIGN_CENTER)
+
+    for name, label in (("NewGame", "New Game"), ("Continue", "Continue"), ("Options", "Options"),
+                        ("HowToPlay", "How to Play"), ("Quit", "Quit")):
+        button(col, name, label)
+
+    # How to Play: covers the menu until Back is clicked
+    page, s = add(unreal.CanvasPanel, "HowToPlay", root)
+    s.set_anchors(unreal.Anchors(unreal.Vector2D(0, 0), unreal.Vector2D(1, 1)))
+    s.set_offsets(unreal.Margin(0, 0, 0, 0))
+    page.set_editor_property("visibility", unreal.SlateVisibility.COLLAPSED)
+    dim, s = add(unreal.Image, "Dim", page)
+    dim.set_editor_property("brush", brush("040608", .88))
+    s.set_anchors(unreal.Anchors(unreal.Vector2D(0, 0), unreal.Vector2D(1, 1)))
+    s.set_offsets(unreal.Margin(0, 0, 0, 0))
+    body, s = add(unreal.VerticalBox, "HowToBody", page)
+    s.set_anchors(unreal.Anchors(unreal.Vector2D(0, .5), unreal.Vector2D(0, .5)))
+    s.set_alignment(unreal.Vector2D(0, .5))
+    s.set_position(unreal.Vector2D(120, 0))
+    s.set_auto_size(True)
+    _, s = text(body, "HowToTitle", "HOW TO PLAY", 46, 60, "f2f4f6")
+    s.set_padding(unreal.Margin(0, 0, 0, 40))
+    columns, _ = add(unreal.HorizontalBox, "HowToColumns", body)
+
+    def column(name, title, rows, key_width, text_width):
+        c, s = add(unreal.VerticalBox, name, columns)
+        s.set_padding(unreal.Margin(0, 0, 90, 44))
+        _, s = text(c, name + "Title", title, 16, 260, "9aa3ad")
+        s.set_padding(unreal.Margin(0, 0, 0, 18))
+        for k, (key, what) in enumerate(rows):
+            row, s = add(unreal.HorizontalBox, f"{name}Row{k}", c)
+            s.set_padding(unreal.Margin(0, 0, 0, 18))
+            for n, words, width, color in (("Key", key, key_width, "ff9a3c"), ("Text", what, text_width, "e6e9ec")):
+                b, _ = add(unreal.SizeBox, f"{name}{n}Box{k}", row)
+                b.set_width_override(width)
+                w, _ = text(b, f"{name}{n}{k}", words, 18, 20, color)
+                w.set_editor_property("auto_wrap_text", True)
+
+    column("Keys", "CONTROLS", (
+        ("W A S D", "Move (arrow keys work too)"),
+        ("Mouse", "Look around, or turn the item in your hand"),
+        ("E", "Use things and pick up items"),
+        ("R", "Put away the item in your hand"),
+        ("Tab", "Open or close your inventory"),
+        ("Space", "Jump"),
+        ("Esc", "Leave a computer or terminal")), 150, 440)
+    column("Tips", "YOUR SHIFT", (
+        ("1", "It's your first shift at BCL IT. Start with your email and follow the objective on screen."),
+        ("2", "Search the office. Drawers and sticky notes can hold keys, cards and passwords."),
+        ("3", "Emails and the internal wiki are your clues, and they teach you terminal commands."),
+        ("4", "At the terminal, type a command or click one in your Command Notebook."),
+        ("5", "When a server goes down, keep an eye on the clock.")), 50, 620)
+    button(body, "Back", "Back")
+    for w in (col, page):
+        UMG.call_method("ToggleWidgetAsVariable", (wbp, w, True))
     BT.compile_blueprint(wbp)
 
-    for name in ("NewGame", "Quit"):            # Continue and Options are not wired yet
+    CLICKS = ("NewGame", "HowToPlay", "Back", "Quit")       # Continue and Options are not wired yet
+    for name in CLICKS:
         UMG.call_method("BindToEventProperty", (wbp, "OnClicked", "Button_" + name, unreal.Button.static_class()))
     G = Graph(wbp, clear=False)
     ev = {}
     for n in BT.find_nodes(G.g):
         tid = str(BT._get_node_info(n).type_id)
         if "OnClicked" in tid:
-            ev["NewGame" if "NewGame" in tid else "Quit"] = n
+            ev[next(c for c in CLICKS if f"Button_{c})" in tid)] = n
         else:
             BT.delete_node(n)
     G.x = 350
@@ -255,6 +311,14 @@ if not exists("WBP_MainMenu"):
     G.x = 350
     quit_ = G.node("Game|QuitGame", 500)
     G.chain(ev["Quit"], quit_)
+    for y, name, hide, reveal in ((800, "HowToPlay", "Menu", "HowToPlay"), (1200, "Back", "HowToPlay", "Menu")):
+        G.x = 350
+        steps = [ev[name]]
+        for widget, vis in ((hide, "Collapsed"), (reveal, "SelfHitTestInvisible")):
+            n = G.node("Widget|SetVisibility", y, unreal.Widget.static_class(), InVisibility=vis)
+            G.set(n, "self", G.var(widget, y + 150))
+            steps.append(n)
+        G.chain(*steps)
     BT.compile_blueprint(wbp, True)
     eal.save_loaded_asset(wbp)
     unreal.log_warning("MK " + BT.read_graph_dsl(G.g).replace("\n", " / "))
