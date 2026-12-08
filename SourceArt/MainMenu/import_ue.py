@@ -277,7 +277,6 @@ if not exists("WBP_MainMenu"):
         ("E", "Use things and pick up items"),
         ("R", "Put away the item in your hand"),
         ("Tab", "Open or close your inventory"),
-        ("Space", "Jump"),
         ("Esc", "Leave a computer or terminal")), 150, 440)
     column("Tips", "YOUR SHIFT", (
         ("1", "It's your first shift at BCL IT. Start with your email and follow the objective on screen."),
