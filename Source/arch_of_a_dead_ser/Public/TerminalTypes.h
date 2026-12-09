@@ -58,6 +58,21 @@ struct ARCH_OF_A_DEAD_SER_API FTerminalCommand : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Terminal")
 	FGameplayTag ReachesTag;
 
+	/** Until this tag is reached the command only prints BlockedOutput: it reaches and reveals nothing. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Terminal", meta = (Categories = "Incident"))
+	FGameplayTag RequiresTag;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Terminal", meta = (MultiLine = true))
+	FText BlockedOutput;
+
+	/** Reached instead of ReachesTag when AltOutput is shown. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Terminal", meta = (Categories = "Incident"))
+	FGameplayTag AltReachesTag;
+
+	/** Commands revealed as well when AltOutput is shown. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Terminal")
+	TArray<FName> AltRevealsCommands;
+
 	/** Where the player learned it, shown in the notebook. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Terminal")
 	FText SourceLabel;

@@ -13,6 +13,24 @@ namespace TerminalInterpreter
 		return FString::Join(Words, TEXT(" "));
 	}
 
+	bool PasswordsMatch(const FString& Entered, const FString& Expected)
+	{
+		auto Simplify = [](const FString& Text)
+		{
+			FString Result;
+			for (const TCHAR Char : Text)
+			{
+				if (FChar::IsAlnum(Char))
+				{
+					Result.AppendChar(FChar::ToLower(Char));
+				}
+			}
+			return Result;
+		};
+		const FString Simple = Simplify(Expected);
+		return !Simple.IsEmpty() && Simplify(Entered) == Simple;
+	}
+
 	bool HostMatches(FName RowHost, FName CurrentHost)
 	{
 		return RowHost == CurrentHost || RowHost == FName(TEXT("Any"));
@@ -105,12 +123,18 @@ namespace TerminalInterpreter
 		return Basics;
 	}
 
+	bool IsAllowed(const FTerminalCommand& Row, const UInvestigationStateSubsystem& State)
+	{
+		return !Row.RequiresTag.IsValid() || State.HasTag(Row.RequiresTag);
+	}
+
+	bool UsesAlt(const FTerminalCommand& Row, const UInvestigationStateSubsystem& State)
+	{
+		return Row.AltOutputTag.IsValid() && State.HasTag(Row.AltOutputTag) && !Row.AltOutput.IsEmpty();
+	}
+
 	FText ResolveOutput(const FTerminalCommand& Row, const UInvestigationStateSubsystem& State)
 	{
-		if (Row.AltOutputTag.IsValid() && State.HasTag(Row.AltOutputTag) && !Row.AltOutput.IsEmpty())
-		{
-			return Row.AltOutput;
-		}
-		return Row.Output;
+		return UsesAlt(Row, State) ? Row.AltOutput : Row.Output;
 	}
 }

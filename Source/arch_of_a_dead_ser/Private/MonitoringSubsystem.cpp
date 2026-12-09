@@ -122,6 +122,7 @@ void UMonitoringSubsystem::Bind(UDataTable* Table, UInvestigationStateSubsystem*
 	if (State)
 	{
 		TagAddedHandle = State->OnTagAddedNative.AddUObject(this, &ThisClass::HandleTagAdded);
+		ResetHandle = State->OnResetNative.AddUObject(this, &ThisClass::HandleReset);
 	}
 	// Warns once when the table is missing; later tags skip resolving.
 	Resolve(/*bSettle*/ true);
@@ -133,8 +134,18 @@ void UMonitoringSubsystem::Unbind()
 	if (State && TagAddedHandle.IsValid())
 	{
 		State->OnTagAddedNative.Remove(TagAddedHandle);
+		State->OnResetNative.Remove(ResetHandle);
 	}
 	TagAddedHandle.Reset();
+	ResetHandle.Reset();
+}
+
+void UMonitoringSubsystem::HandleReset()
+{
+	Bind(LoadedTable, State);
+	BroadcastServersChanged();
+	OnAlertCountChangedNative.Broadcast();
+	OnAlertCountChanged.Broadcast();
 }
 
 void UMonitoringSubsystem::HandleTagAdded(FGameplayTag Tag)

@@ -13,6 +13,7 @@
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "DocumentSubsystem.h"
 #include "Engine/Font.h"
 #include "Engine/Texture2D.h"
 #include "GameFramework/Pawn.h"
@@ -29,6 +30,8 @@ namespace InventoryUi
 	const FLinearColor RuleColor = FLinearColor::FromSRGBColor(FColor(0x3a, 0x3f, 0x47));
 	const FLinearColor TitleColor = FLinearColor::FromSRGBColor(FColor(0xf2, 0xf4, 0xf6));
 	const FLinearColor TextColor = FLinearColor::FromSRGBColor(FColor(0xe6, 0xe9, 0xec));
+	const FLinearColor PaperColor = FLinearColor::FromSRGBColor(FColor(0xf3, 0xe9, 0x9a));
+	const FLinearColor InkColor = FLinearColor::FromSRGBColor(FColor(0x1c, 0x1c, 0x24));
 	const FLinearColor DimColor(0.f, 0.f, 0.f, 0.55f);
 
 	constexpr int32 ZOrder = 50;
@@ -69,6 +72,8 @@ UInventoryWidget::UInventoryWidget(const FObjectInitializer& ObjectInitializer)
 	static ConstructorHelpers::FObjectFinder<UTexture2D> Bullet(TEXT("/Game/Ui/Hud/Textures/T_Hud_Bullet"));
 	static ConstructorHelpers::FObjectFinder<UTexture2D> Line(TEXT("/Game/Ui/Hud/Textures/T_Hud_Line"));
 	static ConstructorHelpers::FObjectFinder<UFont> Mono(TEXT("/Engine/EngineFonts/DroidSansMono"));
+	static ConstructorHelpers::FObjectFinder<UFont> Handwriting(TEXT("/Game/Ui/Fonts/Caveat-Regular_Font"));
+	HandwritingFont = Handwriting.Object;
 	PanelTexture = Panel.Object;
 	BulletTexture = Bullet.Object;
 	LineTexture = Line.Object;
@@ -100,7 +105,15 @@ UInventoryWidget* UInventoryWidget::OpenInventory(APawn* Pawn)
 		return nullptr;
 	}
 	Widget->AddToViewport(InventoryUi::ZOrder);
-	Widget->SetItems(ReadItems(FindInventory(Pawn)));
+	TArray<FInventoryEntry> Entries = ReadItems(FindInventory(Pawn));
+	if (const UDocumentSubsystem* Documents = Pawn->GetWorld()->GetSubsystem<UDocumentSubsystem>())
+	{
+		for (FInventoryEntry& Entry : Entries)
+		{
+			Entry.Writing = Documents->FindText(Entry.Id);
+		}
+	}
+	Widget->SetItems(MoveTemp(Entries));
 
 	// Flushing drops held keys, so the player doesn't keep walking behind the screen.
 	UWidgetBlueprintLibrary::SetInputMode_UIOnlyEx(Player, Widget, EMouseLockMode::DoNotLock, /*bFlushInput*/ true);
@@ -269,6 +282,8 @@ void UInventoryWidget::SelectItem(int32 Index)
 	ShowText(DetailType, Item.TypeName.ToUpper());
 	ShowText(DetailName, Item.DisplayName);
 	ShowText(DetailDescription, Item.Description);
+	DetailWriting->SetText(Item.Writing);
+	DetailPaper->SetVisibility(Item.Writing.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 
 	UObject* Icon = Item.Icon.Get();
 	if (Icon)
@@ -426,6 +441,17 @@ void UInventoryWidget::BuildTree()
 	DetailDescription = MakeText(TEXT("DetailDescription"), 11, InventoryUi::TextColor);
 	DetailDescription->SetAutoWrapText(true);
 	DetailColumn->AddChildToVerticalBox(DetailDescription)->SetPadding(FMargin(0.f, 12.f, 0.f, 0.f));
+
+	UBorder* Paper = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("DetailPaper"));
+	Paper->SetBrush(InventoryUi::MakeBrush(LineTexture, FVector2D(1.f), InventoryUi::PaperColor));
+	Paper->SetPadding(FMargin(20.f, 14.f));
+	DetailColumn->AddChildToVerticalBox(Paper)->SetPadding(FMargin(0.f, 16.f, 0.f, 0.f));
+	DetailPaper = Paper;
+
+	DetailWriting = MakeText(TEXT("DetailWriting"), 22, InventoryUi::InkColor);
+	DetailWriting->SetFont(FSlateFontInfo(HandwritingFont, 22));
+	DetailWriting->SetAutoWrapText(true);
+	Paper->SetContent(DetailWriting);
 
 	UTextBlock* Hint = MakeText(TEXT("Hint"), 9, InventoryUi::LabelColor);
 	Hint->SetText(LOCTEXT("Hint", "[TAB] Close"));

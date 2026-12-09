@@ -32,13 +32,23 @@ void UFirstShiftObjective::Initialize(FSubsystemCollectionBase& Collection)
 		return;
 	}
 
-	Objectives->SetObjective(LOCTEXT("Title", "First shift"));
-	Objectives->AddTask(FirstShift::MailTask, LOCTEXT("Mail", "Read the welcome email"));
-	Objectives->AddTask(FirstShift::WikiTask, LOCTEXT("Wiki", "Open the internal wiki"));
-	Objectives->AddTask(FirstShift::MonitoringTask, LOCTEXT("Monitoring", "Open the monitoring dashboard"));
-
+	BeginShift();
 	ContentReadHandle = State->OnContentReadNative.AddUObject(this, &ThisClass::HandleContentRead);
 	TagAddedHandle = State->OnTagAddedNative.AddUObject(this, &ThisClass::HandleTagAdded);
+	ResetHandle = State->OnResetNative.AddUObject(this, &ThisClass::BeginShift);
+}
+
+void UFirstShiftObjective::BeginShift()
+{
+	bIncidentScheduled = false;
+	GetGameInstance()->GetTimerManager().ClearTimer(IncidentTimer);
+	if (UObjectiveSubsystem* Objectives = GetGameInstance()->GetSubsystem<UObjectiveSubsystem>())
+	{
+		Objectives->SetObjective(LOCTEXT("Title", "First shift"));
+		Objectives->AddTask(FirstShift::MailTask, LOCTEXT("Mail", "Read the welcome email"));
+		Objectives->AddTask(FirstShift::WikiTask, LOCTEXT("Wiki", "Open the internal wiki"));
+		Objectives->AddTask(FirstShift::MonitoringTask, LOCTEXT("Monitoring", "Open the monitoring dashboard"));
+	}
 }
 
 void UFirstShiftObjective::Deinitialize()
@@ -51,9 +61,11 @@ void UFirstShiftObjective::Deinitialize()
 	{
 		State->OnContentReadNative.Remove(ContentReadHandle);
 		State->OnTagAddedNative.Remove(TagAddedHandle);
+		State->OnResetNative.Remove(ResetHandle);
 	}
 	ContentReadHandle.Reset();
 	TagAddedHandle.Reset();
+	ResetHandle.Reset();
 	Super::Deinitialize();
 }
 

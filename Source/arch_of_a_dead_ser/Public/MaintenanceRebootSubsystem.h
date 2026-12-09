@@ -20,7 +20,7 @@ namespace MaintenanceTags
 	ARCH_OF_A_DEAD_SER_API FGameplayTag IncidentStart();
 	/** Ray's code found. */
 	ARCH_OF_A_DEAD_SER_API FGameplayTag RepositoryFound();
-	/** Traffic moved to the replacement server: the 10:00 reboot no longer matters. */
+	/** Traffic moved to the replacement server: legacy01 can be turned off. */
 	ARCH_OF_A_DEAD_SER_API FGameplayTag TrafficSwitched();
 	ARCH_OF_A_DEAD_SER_API FGameplayTag EndingProductionDown();
 	ARCH_OF_A_DEAD_SER_API FGameplayTag EndingLegacyRetired();
@@ -33,6 +33,10 @@ struct FMaintenanceCommandResult
 	bool bError = false;
 	/** The caller prints Text, then calls ScheduleRevert (cancel succeeded, for now). */
 	bool bScheduleRevert = false;
+	/** The caller prints Text, then calls RebootNow. */
+	bool bReboot = false;
+	/** The caller prints Text, then calls PowerOff. */
+	bool bPowerOff = false;
 	FString Text;
 };
 
@@ -42,7 +46,8 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FMaintenanceDeadlineReachedNative, bool);
 /**
  * The 10:00 patch-agent reboot of legacy01. Keeps the clock from passing 09:45 until the incident
  * starts, then paces it so 10:00 falls CountdownSeconds later. Schedules the broadcasts, answers the maintenance terminal commands,
- * and at the deadline reaches Rebooted plus one ending tag depending on TrafficSwitched.
+ * and loses at the deadline. Once traffic is off legacy01 the clock waits at 09:59 until the player turns legacy01 off, which wins.
+ * Either way it reaches Rebooted plus one ending tag.
  */
 UCLASS()
 class ARCH_OF_A_DEAD_SER_API UMaintenanceRebootSubsystem : public UWorldSubsystem
@@ -60,6 +65,8 @@ public:
 	static constexpr float GuidedSecondsPerMinute = 15.f;
 	static constexpr float ExpertSecondsPerMinute = 10.f;
 	static constexpr float CancelRevertDelaySeconds = 5.f;
+	/** Once traffic is off legacy01 the clock waits here for the player to turn it off. */
+	static constexpr int32 PowerOffHoldMinute = DeadlineMinute - 1;
 
 	/** Host the reboot targets. */
 	static FName GetHost() { return TEXT("legacy01"); }
@@ -84,7 +91,13 @@ public:
 	/** Patch agent puts the reboot back: after 5 s the first time, 1 s after that. */
 	void ScheduleRevert();
 
-	/** Fired once at 10:00. */
+	/** The player typed reboot: same consequences as the 10:00 one, right away. Does nothing once traffic is off legacy01. */
+	void RebootNow();
+
+	/** The player turned legacy01 off: wins if traffic is off it, loses otherwise. */
+	void PowerOff();
+
+	/** Fired once, when legacy01 goes down. */
 	UPROPERTY(BlueprintAssignable, Category = "Maintenance")
 	FMaintenanceDeadlineReached OnDeadlineReached;
 
@@ -114,6 +127,7 @@ private:
 	void StartCountdown();
 	void HandleTagAdded(FGameplayTag Tag);
 	void HandleMinute(int32 MinuteOfDay);
+	void TakeDown(const TCHAR* LastWords);
 	void SendRevert();
 	void Reach(FGameplayTag Tag) const;
 	bool Has(FGameplayTag Tag) const;

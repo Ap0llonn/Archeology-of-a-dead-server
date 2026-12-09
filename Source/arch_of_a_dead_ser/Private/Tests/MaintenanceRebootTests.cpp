@@ -146,6 +146,8 @@ bool FMaintenanceMigratedTest::RunTest(const FString& Parameters)
 	MaintenanceTests::FFixture F;
 	F.State->AddTag(MaintenanceTags::TrafficSwitched());
 	F.Clock->SetMinuteOfDay(10 * 60);
+	TestFalse(TEXT("10:00 no longer ends anything"), F.Reboot->HasRebooted());
+	F.Reboot->PowerOff();
 	TestTrue(TEXT("Legacy retired"), F.State->HasTag(MaintenanceTags::EndingLegacyRetired()));
 	TestFalse(TEXT("Production survives"), F.State->HasTag(MaintenanceTags::EndingProductionDown()));
 	return true;

@@ -174,6 +174,15 @@ bool UInvestigationStateSubsystem::IsMailDelivered(FName MailId) const
 	return DeliveredMail.Contains(MailId);
 }
 
+void UInvestigationStateSubsystem::ResetProgress()
+{
+	ReachedTags.Reset();
+	ReadContent.Reset();
+	DeliveredMail.Reset();
+	PendingMail.Reset();
+	OnResetNative.Broadcast();
+}
+
 static FAutoConsoleCommandWithWorldAndArgs GInvestigationAddTagCommand(
 	TEXT("Investigation.AddTag"),
 	TEXT("Reach an investigation tag, e.g. Investigation.AddTag Incident.Debug.TestMail"),

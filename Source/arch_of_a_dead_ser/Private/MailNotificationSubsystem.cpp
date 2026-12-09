@@ -1,11 +1,12 @@
 #include "MailNotificationSubsystem.h"
 
+#include "GameOverSubsystem.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
 
 void UMailNotificationSubsystem::NotifyMailArrived(FGameplayTag ArrivalTag, USoundBase* Sound)
 {
-	if (ClaimArrival(ArrivalTag) && Sound)
+	if (ClaimArrival(ArrivalTag) && Sound && !UGameOverSubsystem::IsPowerOut(this))
 	{
 		UGameplayStatics::PlaySound2D(this, Sound);
 	}
@@ -23,7 +24,7 @@ bool UMailNotificationSubsystem::ClaimArrival(FGameplayTag ArrivalTag)
 
 void UMailNotificationSubsystem::NotifyMailDelivered(FName MailId, USoundBase* Sound)
 {
-	if (ClaimDelivery(MailId) && Sound)
+	if (ClaimDelivery(MailId) && Sound && !UGameOverSubsystem::IsPowerOut(this))
 	{
 		UGameplayStatics::PlaySound2D(this, Sound);
 	}

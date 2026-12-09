@@ -162,6 +162,13 @@ void UMaintenanceRebootSubsystem::HandleTagAdded(FGameplayTag Tag)
 	{
 		StartCountdown();
 	}
+	else if (Tag == MaintenanceTags::TrafficSwitched())
+	{
+		if (UShiftClockSubsystem* InClock = Clock.Get())
+		{
+			InClock->HoldAt(PowerOffHoldMinute, MaintenanceTags::EndingLegacyRetired());
+		}
+	}
 }
 
 int32 UMaintenanceRebootSubsystem::GetMinutesRemaining() const
@@ -206,6 +213,11 @@ FMaintenanceCommandResult UMaintenanceRebootSubsystem::RunCommand(FName CurrentH
 
 	static const TSet<FString> ShowSchedule = { TEXT("shutdown --show"), TEXT("maintenance"), TEXT("schedule") };
 	static const TSet<FString> Cancel = { TEXT("shutdown -c"), TEXT("cancel reboot") };
+	static const TSet<FString> Reboot = { TEXT("reboot"), TEXT("restart"), TEXT("sudo reboot"), TEXT("shutdown -r now"),
+		TEXT("restart legacy01"), TEXT("reboot legacy01") };
+	static const TSet<FString> TurnOff = { TEXT("poweroff"), TEXT("power off"), TEXT("turn off"), TEXT("shutdown"), TEXT("shut down"), TEXT("halt"),
+		TEXT("sudo poweroff"), TEXT("sudo shutdown"), TEXT("shutdown now"), TEXT("shutdown -h now"), TEXT("sudo shutdown now"), TEXT("sudo shutdown -h now"),
+		TEXT("poweroff legacy01"), TEXT("power off legacy01"), TEXT("turn off legacy01"), TEXT("shutdown legacy01"), TEXT("shut down legacy01") };
 	static const TSet<FString> StopAgent = { TEXT("systemctl stop patch-agent"), TEXT("stop patch-agent"),
 		TEXT("kill patch-agent"), TEXT("pkill patch-agent"), TEXT("killall patch-agent") };
 
@@ -226,6 +238,27 @@ FMaintenanceCommandResult UMaintenanceRebootSubsystem::RunCommand(FName CurrentH
 		Result.bHandled = true;
 		Result.Text = bRebooted ? TEXT("No reboot scheduled.") : TEXT("Shutdown cancelled.");
 		Result.bScheduleRevert = !bRebooted;
+	}
+	else if (Reboot.Contains(Normalized))
+	{
+		Result.bHandled = true;
+		if (Has(MaintenanceTags::TrafficSwitched()))
+		{
+			Result.Text = TEXT("Nothing runs here anymore. No need to come back: poweroff");
+			return Result;
+		}
+		Result.bReboot = !bRebooted;
+		Result.Text = FString::Printf(TEXT("Rebooting %s..."), *GetHost().ToString());
+	}
+	else if (TurnOff.Contains(Normalized))
+	{
+		Result.bHandled = true;
+		Result.bPowerOff = !bRebooted;
+		Result.Text = FString::Printf(TEXT("Turning off %s..."), *GetHost().ToString());
+		if (Has(MaintenanceTags::TrafficSwitched()))
+		{
+			Result.Text += TEXT("\nUp 3652 days. Goodbye.");
+		}
 	}
 	else if (StopAgent.Contains(Normalized))
 	{
@@ -270,14 +303,35 @@ void UMaintenanceRebootSubsystem::SendRevert()
 
 void UMaintenanceRebootSubsystem::HandleMinute(int32 MinuteOfDay)
 {
-	if (bRebooted || MinuteOfDay < DeadlineMinute)
+	if (MinuteOfDay >= DeadlineMinute)
+	{
+		RebootNow();
+	}
+}
+
+void UMaintenanceRebootSubsystem::RebootNow()
+{
+	if (!Has(MaintenanceTags::TrafficSwitched()))
+	{
+		TakeDown(TEXT("The system is going down for reboot NOW!"));
+	}
+}
+
+void UMaintenanceRebootSubsystem::PowerOff()
+{
+	TakeDown(TEXT("The system is going down for power off NOW!"));
+}
+
+void UMaintenanceRebootSubsystem::TakeDown(const TCHAR* LastWords)
+{
+	if (bRebooted)
 	{
 		return;
 	}
 	bRebooted = true;
 	if (UTerminalBroadcastSubsystem* Channel = Broadcasts.Get())
 	{
-		Channel->Broadcast(AgentMessage(TEXT("The system is going down for reboot NOW!")));
+		Channel->Broadcast(AgentMessage(LastWords));
 	}
 	const bool bSurvived = Has(MaintenanceTags::TrafficSwitched());
 	Reach(MaintenanceTags::Rebooted());

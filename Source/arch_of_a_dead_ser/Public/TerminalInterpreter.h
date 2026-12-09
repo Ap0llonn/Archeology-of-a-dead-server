@@ -12,6 +12,9 @@ namespace TerminalInterpreter
 	/** Trim, lower-case, and collapse runs of whitespace to a single space. */
 	ARCH_OF_A_DEAD_SER_API FString Normalize(const FString& Raw);
 
+	/** Same letters and digits, whatever the case, spaces or dashes: a password read off a poster shouldn't fail on a dash. */
+	ARCH_OF_A_DEAD_SER_API bool PasswordsMatch(const FString& Entered, const FString& Expected);
+
 	/** Equal, or the row host is "Any". */
 	ARCH_OF_A_DEAD_SER_API bool HostMatches(FName RowHost, FName CurrentHost);
 
@@ -24,6 +27,12 @@ namespace TerminalInterpreter
 	/** Discovered rows on a matching host: always-known first (label "Basics" if empty), then by SourceLabel and table order. */
 	ARCH_OF_A_DEAD_SER_API TArray<FTerminalNotebookEntry> BuildNotebook(const UDataTable* Commands, FName CurrentHost,
 		const UInvestigationStateSubsystem& State);
+
+	/** RequiresTag is empty or reached. */
+	ARCH_OF_A_DEAD_SER_API bool IsAllowed(const FTerminalCommand& Row, const UInvestigationStateSubsystem& State);
+
+	/** AltOutputTag is reached and AltOutput is not empty. */
+	ARCH_OF_A_DEAD_SER_API bool UsesAlt(const FTerminalCommand& Row, const UInvestigationStateSubsystem& State);
 
 	/** AltOutput once AltOutputTag is reached and AltOutput is not empty, else Output. */
 	ARCH_OF_A_DEAD_SER_API FText ResolveOutput(const FTerminalCommand& Row, const UInvestigationStateSubsystem& State);

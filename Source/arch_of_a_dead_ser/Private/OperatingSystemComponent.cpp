@@ -1,5 +1,7 @@
 #include "OperatingSystemComponent.h"
 
+#include "TerminalInterpreter.h"
+
 #include "ApplicationDefinition.h"
 #include "ApplicationWidgetBase.h"
 #include "Blueprint/WidgetTree.h"
@@ -153,7 +155,7 @@ bool UOperatingSystemComponent::TryLogin(const FString& EnteredPassword)
 			}
 		}
 	}
-	if (!Expected.Equals(EnteredPassword, ESearchCase::CaseSensitive))
+	if (!TerminalInterpreter::PasswordsMatch(EnteredPassword, Expected))
 	{
 		return false;
 	}

@@ -35,12 +35,14 @@ public:
 	virtual void Deinitialize() override;
 
 private:
+	void BeginShift();
 	void HandleContentRead(FName ContentType, FName ContentId, FGameplayTag ComputerId);
 	void StartLegacy01Incident();
 	void HandleTagAdded(FGameplayTag Tag);
 
 	FDelegateHandle ContentReadHandle;
 	FDelegateHandle TagAddedHandle;
+	FDelegateHandle ResetHandle;
 	FTimerHandle IncidentTimer;
 	bool bIncidentScheduled = false;
 };

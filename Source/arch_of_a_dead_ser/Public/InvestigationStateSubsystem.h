@@ -22,6 +22,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FInvestigationTagAdded, FGameplayTag
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FInvestigationContentRead, FName, ContentType, FName, ContentId, FGameplayTag, ComputerId);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FInvestigationMailDelivered, FName, MailId);
 DECLARE_MULTICAST_DELEGATE_OneParam(FInvestigationTagAddedNative, FGameplayTag);
+DECLARE_MULTICAST_DELEGATE(FInvestigationResetNative);
 DECLARE_MULTICAST_DELEGATE_OneParam(FInvestigationMailDeliveredNative, FName);
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FInvestigationContentReadNative, FName, FName, FGameplayTag);
 
@@ -68,6 +69,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Investigation|Mail")
 	bool IsMailDelivered(FName MailId) const;
 
+	/** Back to the start of the game: no tags, nothing read, no mail delivered. Does not fire the events below. */
+	void ResetProgress();
+
 	/** Advances delayed mail and delivers what is due, in scheduled order. Driven by a ticker during play. */
 	void TickDeliveries(float DeltaSeconds);
 
@@ -85,6 +89,9 @@ public:
 	FInvestigationTagAddedNative OnTagAddedNative;
 	FInvestigationMailDeliveredNative OnMailDeliveredNative;
 	FInvestigationContentReadNative OnContentReadNative;
+
+	/** ResetProgress ran: start over. */
+	FInvestigationResetNative OnResetNative;
 
 private:
 	UPROPERTY()

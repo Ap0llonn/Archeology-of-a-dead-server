@@ -229,6 +229,7 @@ private:
 	void Bind(UDataTable* Table, UInvestigationStateSubsystem* InState);
 	void Unbind();
 	void HandleTagAdded(FGameplayTag Tag);
+	void HandleReset();
 
 	/** Re-resolves the active states and starts transitions; true when any server changed. */
 	bool Resolve(bool bSettle);
@@ -257,6 +258,7 @@ private:
 	TObjectPtr<UInvestigationStateSubsystem> State;
 
 	FDelegateHandle TagAddedHandle;
+	FDelegateHandle ResetHandle;
 
 	/** In resolver (card) order. */
 	TArray<FServer> Servers;

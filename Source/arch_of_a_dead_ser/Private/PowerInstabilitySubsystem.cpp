@@ -1,6 +1,7 @@
 #include "PowerInstabilitySubsystem.h"
 
 #include "Components/AudioComponent.h"
+#include "Components/LightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/StaticMesh.h"
@@ -22,9 +23,17 @@ namespace PowerInstability
 	const TCHAR* LightMesh = TEXT("Fluorescent");
 	/** How fast a lamp moves to its new level, so a switch leaves fewer speckles on it. */
 	constexpr float LightInterpSpeed = 25.f;
+	/** How far the light a lamp casts can be from the middle of its mesh. */
+	constexpr float LampLightDistance = 60.f;
+	/** How bright the lamps and the camera get at the end of a surge. */
+	constexpr float SurgeBrightness = 8.f;
+	constexpr float NormalExposureBias = 1.f;
+	constexpr float SurgeExposureBias = 4.5f;
 	/** Spelled this way in M_Light. */
 	const FName StrengthParameter(TEXT("EmissiveStength"));
 }
+
+const FName UPowerInstabilitySubsystem::LampTag(TEXT("OfficeLamp"));
 
 float UPowerInstabilitySubsystem::ComputeInstability(float PreciseMinuteOfDay)
 {
@@ -106,7 +115,7 @@ void UPowerInstabilitySubsystem::UpdateTickVolume()
 	{
 		return;
 	}
-	const float Scale = ComputeTickVolumeScale(Clock->GetPreciseMinuteOfDay());
+	const float Scale = bTicksSilenced ? 0.f : ComputeTickVolumeScale(Clock->GetPreciseMinuteOfDay());
 	for (const FTick& Tick : Ticks)
 	{
 		if (UAudioComponent* Audio = Tick.Audio.Get())
@@ -120,6 +129,11 @@ void UPowerInstabilitySubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	UpdateTickVolume();
+	if (SurgeSeconds > 0.f)
+	{
+		ApplySurge(DeltaTime);
+		return;
+	}
 	const UShiftClockSubsystem* Clock = UShiftClockSubsystem::Get(this);
 	const float Instability = Clock ? ComputeInstability(Clock->GetPreciseMinuteOfDay()) : 0.f;
 	if (Instability > 0.f)
@@ -167,10 +181,26 @@ void UPowerInstabilitySubsystem::CollectLights()
 				LightStrengths.Add(Light->K2_GetScalarParameterValue(PowerInstability::StrengthParameter));
 				LightSeeds.Add(Lights.Num() * 37.3f);
 				LightLevels.Add(1.f);
+				ULightComponent* LampLight = FindLampLight(Mesh->Bounds.Origin);
+				LampLights.Add(LampLight);
+				LampIntensities.Add(LampLight ? LampLight->Intensity : 0.f);
 			}
 		});
 	}
-	UE_LOG(LogPowerInstability, Display, TEXT("Power unstable: %d lights."), Lights.Num());
+	const int32 NumLit = LampLights.FilterByPredicate([](const TWeakObjectPtr<ULightComponent>& Light) { return Light.IsValid(); }).Num();
+	UE_LOG(LogPowerInstability, Display, TEXT("Power unstable: %d lights, %d casting."), Lights.Num(), NumLit);
+}
+
+ULightComponent* UPowerInstabilitySubsystem::FindLampLight(const FVector& Location) const
+{
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		if (It->ActorHasTag(LampTag) && FVector::Dist(It->GetActorLocation(), Location) < PowerInstability::LampLightDistance)
+		{
+			return It->FindComponentByClass<ULightComponent>();
+		}
+	}
+	return nullptr;
 }
 
 void UPowerInstabilitySubsystem::Apply(float Instability)
@@ -184,10 +214,55 @@ void UPowerInstabilitySubsystem::Apply(float Instability)
 			LightLevels[Index] = Instability > 0.f
 				? FMath::FInterpTo(LightLevels[Index], Target, GetWorld()->GetDeltaSeconds(), PowerInstability::LightInterpSpeed)
 				: Target;
-			Lights[Index]->SetScalarParameterValue(PowerInstability::StrengthParameter,
-				// Cubed: the lamps are far brighter than white on screen, so a visible dip has to go very low.
-				LightStrengths[Index] * FMath::Cube(LightLevels[Index]));
+			// Cubed: the lamps are far brighter than white on screen, so a visible dip has to go very low.
+			SetBrightness(Index, FMath::Cube(LightLevels[Index]));
 		}
+	}
+}
+
+void UPowerInstabilitySubsystem::SetBrightness(int32 Index, float Brightness)
+{
+	Lights[Index]->SetScalarParameterValue(PowerInstability::StrengthParameter, LightStrengths[Index] * Brightness);
+	if (ULightComponent* LampLight = LampLights[Index].Get())
+	{
+		LampLight->SetIntensity(LampIntensities[Index] * Brightness);
+	}
+}
+
+void UPowerInstabilitySubsystem::SilenceTicks()
+{
+	bTicksSilenced = true;
+	UpdateTickVolume();
+}
+
+void UPowerInstabilitySubsystem::StartSurge(float Seconds)
+{
+	SurgeSeconds = Seconds;
+	SurgeElapsed = 0.f;
+	CollectLights();
+	if (!LightingVolume)
+	{
+		SetFastLighting(true);
+	}
+}
+
+void UPowerInstabilitySubsystem::ApplySurge(float DeltaTime)
+{
+	using namespace PowerInstability;
+	SurgeElapsed += DeltaTime;
+	const float Surge = FMath::Square(FMath::Clamp(SurgeElapsed / SurgeSeconds, 0.f, 1.f));
+	for (int32 Index = 0; Index < Lights.Num(); ++Index)
+	{
+		if (Lights[Index])
+		{
+			LightLevels[Index] = FMath::FInterpTo(LightLevels[Index], 1.f, DeltaTime, LightInterpSpeed);
+			SetBrightness(Index, FMath::Cube(LightLevels[Index]) * FMath::Lerp(1.f, SurgeBrightness, Surge));
+		}
+	}
+	if (LightingVolume)
+	{
+		LightingVolume->Settings.bOverride_AutoExposureBias = true;
+		LightingVolume->Settings.AutoExposureBias = FMath::Lerp(NormalExposureBias, SurgeExposureBias, Surge);
 	}
 }
 
@@ -212,7 +287,7 @@ void UPowerInstabilitySubsystem::SetFastLighting(bool bEnabled)
 	LightingVolume->bUnbound = true;
 	LightingVolume->Priority = 10.f;
 	FPostProcessSettings& Settings = LightingVolume->Settings;
-	// The lamps light the room through Lumen only, which normally takes a second or more to follow them.
+	// Bounced light normally takes a second or more to follow the lamps.
 	Settings.bOverride_LumenSceneLightingUpdateSpeed = true;
 	Settings.LumenSceneLightingUpdateSpeed = 4.f;
 	Settings.bOverride_LumenFinalGatherLightingUpdateSpeed = true;

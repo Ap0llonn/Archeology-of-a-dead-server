@@ -18,6 +18,8 @@ struct FInventoryEntry
 	FText DisplayName;
 	FText Description;
 	FText TypeName;
+	/** What is written on it, if it is a note. */
+	FText Writing;
 	TWeakObjectPtr<UObject> Icon;
 };
 
@@ -80,6 +82,9 @@ public:
 	UPROPERTY(Transient)
 	TObjectPtr<UObject> Font;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UObject> HandwritingFont;
+
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 	// Preview, so Tab closes the screen before Slate uses it to move focus.
@@ -113,6 +118,12 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> DetailDescription;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UWidget> DetailPaper;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> DetailWriting;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInventoryRowButton>> Rows;

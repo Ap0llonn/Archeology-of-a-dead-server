@@ -38,6 +38,28 @@ bool FInvestigationAddTagTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FInvestigationResetTest, "ArchDeadServer.Investigation.Reset", InvestigationTests::Flags)
+bool FInvestigationResetTest::RunTest(const FString& Parameters)
+{
+	using namespace InvestigationTests;
+	UInvestigationStateSubsystem* State = InvestigationTests::MakeState();
+	const FGameplayTag TestMail = Tag(TEXT("Incident.Debug.TestMail"));
+	const FGameplayTag Dave = Tag(TEXT("Computer.Dave"));
+	State->AddTag(TestMail);
+	State->MarkContentRead(ContentTypes::Mail, TEXT("StrangeNoises"), Dave);
+	State->DeliverMail(TEXT("StrangeNoises"));
+	int32 Resets = 0;
+	State->OnResetNative.AddLambda([&Resets]() { ++Resets; });
+
+	State->ResetProgress();
+	TestEqual(TEXT("Listeners told once"), Resets, 1);
+	TestFalse(TEXT("No tags"), State->HasTag(TestMail));
+	TestFalse(TEXT("Nothing read"), State->IsContentReadAnywhere(ContentTypes::Mail, TEXT("StrangeNoises")));
+	TestFalse(TEXT("No mail delivered"), State->IsMailDelivered(TEXT("StrangeNoises")));
+	TestTrue(TEXT("A tag can be reached again"), State->AddTag(TestMail));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FInvestigationMarkContentReadTest, "ArchDeadServer.Investigation.MarkContentRead", InvestigationTests::Flags)
 bool FInvestigationMarkContentReadTest::RunTest(const FString& Parameters)
 {

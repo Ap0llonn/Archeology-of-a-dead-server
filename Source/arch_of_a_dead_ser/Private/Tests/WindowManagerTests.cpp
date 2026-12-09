@@ -74,7 +74,6 @@ bool FWindowCaptureLostEndsDragTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWindowMinimizeTest, "ArchDeadServer.Windows.MinimizeHidesAndSendsBack", WindowTests::Flags)
 bool FWindowMinimizeTest::RunTest(const FString& Parameters)
@@ -108,3 +107,5 @@ bool FWindowMinimizeTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Closing clears minimized state"), Manager->IsMinimized(TEXT("Wiki")));
 	return true;
 }
+
+#endif

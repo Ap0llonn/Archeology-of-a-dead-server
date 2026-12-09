@@ -128,6 +128,14 @@ bool UTerminalOsComponent::TryMaintenanceCommand(const FString& Normalized)
 		BroadcastTranscript();
 		Reboot->ScheduleRevert();
 	}
+	if (Result.bReboot)
+	{
+		Reboot->RebootNow();
+	}
+	if (Result.bPowerOff)
+	{
+		Reboot->PowerOff();
+	}
 	return true;
 }
 
@@ -254,7 +262,7 @@ void UTerminalOsComponent::HandlePassword(const FString& Raw)
 	PendingHost = NAME_None;
 	bAwaitingPassword = false;
 	const FTerminalHost* Row = (Hosts && State) ? Hosts->FindRow<FTerminalHost>(HostKey, TEXT("TerminalOs"), false) : nullptr;
-	if (Row && TerminalInterpreter::Normalize(Raw) == TerminalInterpreter::Normalize(Row->Password))
+	if (Row && TerminalInterpreter::PasswordsMatch(Raw, Row->Password))
 	{
 		if (Row->UnlockTag.IsValid())
 		{
@@ -295,7 +303,11 @@ void UTerminalOsComponent::SubmitInput(const FString& Raw)
 			Row = Commands->FindRow<FTerminalCommand>(Id, TEXT("TerminalOs"), false);
 		}
 	}
-	if (Row)
+	// Decided before this run reaches any tag, so a command never reacts to itself.
+	const bool bAllowed = Row && TerminalInterpreter::IsAllowed(*Row, *State);
+	const bool bAlt = Row && TerminalInterpreter::UsesAlt(*Row, *State);
+	const FText Output = !Row ? FText::GetEmpty() : bAllowed ? TerminalInterpreter::ResolveOutput(*Row, *State) : Row->BlockedOutput;
+	if (bAllowed)
 	{
 		State->MarkContentRead(ContentTypes::Command, Id, FGameplayTag());
 		State->MarkContentRead(ContentTypes::TerminalUsed, Id, FGameplayTag());
@@ -303,10 +315,14 @@ void UTerminalOsComponent::SubmitInput(const FString& Raw)
 		{
 			State->MarkContentRead(ContentTypes::Command, Revealed, FGameplayTag());
 		}
-		if (Row->ReachesTag.IsValid())
+		if (bAlt)
 		{
-			State->AddTag(Row->ReachesTag);
+			for (const FName& Revealed : Row->AltRevealsCommands)
+			{
+				State->MarkContentRead(ContentTypes::Command, Revealed, FGameplayTag());
+			}
 		}
+		State->AddTag(bAlt && Row->AltReachesTag.IsValid() ? Row->AltReachesTag : Row->ReachesTag);
 	}
 
 	if (Norm == TEXT("help"))
@@ -357,7 +373,7 @@ void UTerminalOsComponent::SubmitInput(const FString& Raw)
 	}
 	else if (Row && State)
 	{
-		AddLines(TerminalInterpreter::ResolveOutput(*Row, *State).ToString(), ETerminalLineKind::Output);
+		AddLines(Output.ToString(), bAllowed ? ETerminalLineKind::Output : ETerminalLineKind::Error);
 	}
 	else
 	{

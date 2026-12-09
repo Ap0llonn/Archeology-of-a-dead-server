@@ -41,5 +41,9 @@
 			"Name": "AllToolsets",
 			"Enabled": true
 		}
+	],
+	"TargetPlatforms": [
+		"Mac",
+		"Windows"
 	]
 }
