@@ -29,6 +29,9 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UVerticalBox> Column;
 
+	/** How long the buttons take to fade in. */
+	float FadeInSeconds = 1.f;
+
 	virtual void BuildTree();
 	void AddText(const FText& Text, int32 Size, int32 Spacing, const FColor& Color, float SpaceBelow);
 	UButton* AddButton(FName Name, const FText& Label);

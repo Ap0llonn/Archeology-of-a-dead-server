@@ -16,7 +16,6 @@
 
 namespace GameOverScreen
 {
-	constexpr float FadeInSeconds = 1.f;
 	const FColor Dim(0x9a, 0xa3, 0xad);
 	const FColor Bright(0xf2, 0xf4, 0xf6);
 	const FColor Highlight(0xff, 0x9a, 0x3c);
@@ -51,7 +50,7 @@ void UGameOverWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
 {
 	Super::NativeTick(Geometry, DeltaTime);
 	Shown += DeltaTime;
-	Column->SetRenderOpacity(FMath::Clamp(Shown / GameOverScreen::FadeInSeconds, 0.f, 1.f));
+	Column->SetRenderOpacity(FMath::Clamp(Shown / FMath::Max(FadeInSeconds, UE_SMALL_NUMBER), 0.f, 1.f));
 }
 
 void UGameOverWidget::BuildTree()
