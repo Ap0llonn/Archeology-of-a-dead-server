@@ -16,6 +16,8 @@ class UTexture2D;
 class UDataTable;
 class UMailAttentionWatcher;
 class UMailApplication;
+class UAudioComponent;
+class USoundBase;
 
 UENUM(BlueprintType)
 enum class EComputerSessionState : uint8
@@ -138,6 +140,20 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Operating System|Mail")
 	FComputerUnreadMailChanged OnUnreadMailChanged;
 
+	/** Quiet fan and drive hum the computer makes while it has power. Starts at a random point so stations don't play in step. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Operating System|Sound")
+	TObjectPtr<USoundBase> HumSound;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Operating System|Sound", meta = (ClampMin = "0"))
+	float HumVolume = 1.f;
+
+	/** Played when a password is accepted: the drive gets busy as the desktop loads. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Operating System|Sound")
+	TObjectPtr<USoundBase> LoginSound;
+
+	/** The power is gone: the hum stops for good. */
+	void StopHum();
+
 	/** Desktop badge number for an installed app: unread mail for Mail, unacknowledged alerts for Monitoring, else 0. */
 	UFUNCTION(BlueprintPure, Category = "Operating System")
 	int32 GetAppBadgeCount(FName AppId) const;
@@ -159,6 +175,9 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UMailAttentionWatcher> MailWatcher;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> HumAudio;
+
 	TWeakObjectPtr<APlayerController> SessionPlayer;
 	EComputerSessionState SessionState = EComputerSessionState::Off;
 	bool bChangingApplications = false;
@@ -173,4 +192,6 @@ private:
 	APlayerController* ResolvePlayer() const;
 	void RequestWindowActivation(FName AppId);
 	void FinishApplicationOperation();
+	void StartHum();
+	void PlayLoginSound() const;
 };

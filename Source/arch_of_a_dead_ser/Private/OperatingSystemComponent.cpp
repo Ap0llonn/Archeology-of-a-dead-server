@@ -5,6 +5,7 @@
 #include "ApplicationDefinition.h"
 #include "ApplicationWidgetBase.h"
 #include "Blueprint/WidgetTree.h"
+#include "Components/AudioComponent.h"
 #include "Components/CanvasPanel.h"
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
@@ -13,6 +14,8 @@
 #include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
+#include "GameOverSubsystem.h"
+#include "Kismet/GameplayStatics.h"
 #include "GameFramework/PlayerController.h"
 #include "InvestigationStateSubsystem.h"
 #include "MailApplication.h"
@@ -21,6 +24,8 @@
 #include "MailInbox.h"
 #include "MonitoringApplication.h"
 #include "Misc/ScopeExit.h"
+#include "Sound/SoundBase.h"
+#include "UObject/ConstructorHelpers.h"
 #include "UApplicationManager.h"
 #include "UObject/UnrealType.h"
 #include "WindowManager.h"
@@ -30,6 +35,10 @@ DEFINE_LOG_CATEGORY_STATIC(LogSimulatedOS, Log, All);
 UOperatingSystemComponent::UOperatingSystemComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
+	static ConstructorHelpers::FObjectFinder<USoundBase> Hum(TEXT("/Game/Sounds/Computer/S_ComputerHum"));
+	static ConstructorHelpers::FObjectFinder<USoundBase> Login(TEXT("/Game/Sounds/Computer/S_ComputerLogin"));
+	HumSound = Hum.Object;
+	LoginSound = Login.Object;
 }
 
 FString UOperatingSystemComponent::GetEmailAddress() const
@@ -77,14 +86,49 @@ void UOperatingSystemComponent::BeginPlay()
 	static const FGameplayTag PlayerComputer = FGameplayTag::RequestGameplayTag(TEXT("Computer.Player"), /*ErrorIfNotFound*/ false);
 	const bool bIsPlayerStation = PlayerComputer.IsValid() && ComputerId.MatchesTagExact(PlayerComputer);
 	MailWatcher->Bind(FindMailTable(), ComputerId, UInvestigationStateSubsystem::Get(this), bIsPlayerStation);
+	StartHum();
 	if (bStartOnBeginPlay)
 	{
 		StartOS();
 	}
 }
 
+void UOperatingSystemComponent::StartHum()
+{
+	const UWorld* World = GetWorld();
+	if (!HumSound || HumAudio || !World || !World->IsGameWorld() || !GetOwner() || !GetOwner()->GetRootComponent()
+		|| UGameOverSubsystem::IsPowerOut(this))
+	{
+		return;
+	}
+	const float Duration = HumSound->GetDuration();
+	const float StartTime = Duration > 0.f && Duration < INDEFINITELY_LOOPING_DURATION ? FMath::FRandRange(0.f, Duration) : 0.f;
+	HumAudio = UGameplayStatics::SpawnSoundAttached(HumSound, GetOwner()->GetRootComponent(), NAME_None, FVector::ZeroVector,
+		EAttachLocation::KeepRelativeOffset, /*bStopWhenAttachedToDestroyed*/ true, HumVolume, FMath::FRandRange(0.97f, 1.03f),
+		StartTime, nullptr, nullptr, /*bAutoDestroy*/ false);
+}
+
+void UOperatingSystemComponent::StopHum()
+{
+	if (HumAudio)
+	{
+		HumAudio->Stop();
+		HumAudio = nullptr;
+	}
+}
+
+void UOperatingSystemComponent::PlayLoginSound() const
+{
+	const UWorld* World = GetWorld();
+	if (LoginSound && World && World->IsGameWorld() && !UGameOverSubsystem::IsPowerOut(this))
+	{
+		UGameplayStatics::PlaySound2D(this, LoginSound);
+	}
+}
+
 void UOperatingSystemComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	StopHum();
 	ShutdownOS();
 	if (MailWatcher)
 	{
@@ -163,6 +207,7 @@ bool UOperatingSystemComponent::TryLogin(const FString& EnteredPassword)
 		return false;
 	}
 	SessionState = EComputerSessionState::SignedIn;
+	PlayLoginSound();
 	OnSessionStateChanged.Broadcast();
 	return SessionState == EComputerSessionState::SignedIn;
 }

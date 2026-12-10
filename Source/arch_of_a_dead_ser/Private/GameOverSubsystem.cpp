@@ -257,6 +257,7 @@ void UGameOverSubsystem::CutComputers()
 			// Turns the new-mail image off for good.
 			Computer->OnUnreadMailChanged.Broadcast(false);
 			Computer->OnUnreadMailChanged.Clear();
+			Computer->StopHum();
 		}
 		// The interact trace no longer finds it.
 		It->ForEachComponent<UPrimitiveComponent>(false, [](UPrimitiveComponent* Primitive)
