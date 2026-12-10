@@ -1,7 +1,10 @@
 """Import the office storage set into /Game/Model3D/OfficeStorage (editor closed):
 
     UnrealEditor-Cmd <project>.uproject -run=pythonscript \
-        -script=SourceArt/Models/OfficeStorage/import_ue.py -EnablePlugins=PythonScriptPlugin
+        -script=<absolute path>/SourceArt/Models/OfficeStorage/import_ue.py -EnablePlugins=PythonScriptPlugin
+
+Set OFFICE_STORAGE_ONLY=<prefixes, separated by commas> to import only those meshes (for example Credenza,Cabinet,Item)
+and leave the materials and the rest alone.
 """
 import glob
 import json
@@ -15,6 +18,7 @@ tools = unreal.AssetToolsHelpers.get_asset_tools()
 mel = unreal.MaterialEditingLibrary
 eal = unreal.EditorAssetLibrary
 P = unreal.MaterialProperty
+ONLY = tuple("SM_OfficeStorage_" + p for p in os.environ.get("OFFICE_STORAGE_ONLY", "").split(",") if p)
 
 
 def task(path, name, options=None):
@@ -49,6 +53,8 @@ def colour(m, c, prop, y):
 
 
 for name, spec in json.load(open(os.path.join(SRC, "materials.json"))).items():
+    if ONLY and eal.does_asset_exist(f"{DST}/M_OfficeStorage_{name}"):
+        continue
     m = material("M_OfficeStorage_" + name)
     c = spec[0]
     if len(spec) > 4:
@@ -63,6 +69,8 @@ for name, spec in json.load(open(os.path.join(SRC, "materials.json"))).items():
 
 for fbx in sorted(glob.glob(os.path.join(SRC, "SM_OfficeStorage_*.fbx"))):
     n = os.path.splitext(os.path.basename(fbx))[0]
+    if ONLY and not n.startswith(ONLY):
+        continue
     ui = unreal.FbxImportUI()
     ui.import_mesh, ui.import_materials, ui.import_textures, ui.import_as_skeletal = True, False, False, False
     ui.mesh_type_to_import = unreal.FBXImportType.FBXIT_STATIC_MESH
@@ -78,10 +86,12 @@ for fbx in sorted(glob.glob(os.path.join(SRC, "SM_OfficeStorage_*.fbx"))):
             sm.set_material(i, mat)
         else:
             unreal.log_error(f"no material for slot {slot} on {n}")
+    eal.save_loaded_asset(sm, False)
     b = sm.get_bounding_box()
     geo = sm.get_editor_property("body_setup").get_editor_property("agg_geom")
     unreal.log_warning(f"OS {n} min {b.min.x:.0f},{b.min.y:.0f},{b.min.z:.0f} max {b.max.x:.0f},{b.max.y:.0f},{b.max.z:.0f} "
                f"hulls {len(geo.get_editor_property('convex_elems'))} slots {len(sm.static_materials)}")
 
-eal.save_directory(DST, only_if_is_dirty=False, recursive=True)
+if not ONLY:
+    eal.save_directory(DST, only_if_is_dirty=False, recursive=True)
 unreal.log_warning("OS assets: " + ", ".join(sorted(a.split(".")[-1] for a in eal.list_assets(DST))))

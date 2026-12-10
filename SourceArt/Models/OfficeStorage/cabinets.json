@@ -1,0 +1,126 @@
+{
+ "Doors": [
+  {
+   "component": "Door_1",
+   "mesh": "SM_OfficeStorage_CabinetDoors_DoorL",
+   "kind": "doorL",
+   "location": [
+    -89.4,
+    25.8,
+    8.3
+   ]
+  },
+  {
+   "component": "Door_2",
+   "mesh": "SM_OfficeStorage_CabinetDoors_DoorR",
+   "kind": "doorR",
+   "location": [
+    -0.3,
+    25.8,
+    8.3
+   ]
+  },
+  {
+   "component": "Door_3",
+   "mesh": "SM_OfficeStorage_CabinetDoors_DoorL",
+   "kind": "doorL",
+   "location": [
+    0.3,
+    25.8,
+    8.3
+   ]
+  },
+  {
+   "component": "Door_4",
+   "mesh": "SM_OfficeStorage_CabinetDoors_DoorR",
+   "kind": "doorR",
+   "location": [
+    89.4,
+    25.8,
+    8.3
+   ]
+  }
+ ],
+ "Files": [
+  {
+   "component": "FileDrawer_2",
+   "mesh": "SM_OfficeStorage_CabinetFiles_FileDrawer",
+   "kind": "drawer",
+   "location": [
+    -60.29,
+    25.8,
+    8.6
+   ]
+  },
+  {
+   "component": "FileDrawer_1",
+   "mesh": "SM_OfficeStorage_CabinetFiles_FileDrawer_Lock",
+   "kind": "drawer",
+   "location": [
+    -60.29,
+    25.8,
+    43.3
+   ]
+  },
+  {
+   "component": "Door_1",
+   "mesh": "SM_OfficeStorage_CabinetFiles_DoorL",
+   "kind": "doorL",
+   "location": [
+    -30.58,
+    25.8,
+    8.3
+   ]
+  },
+  {
+   "component": "Door_2",
+   "mesh": "SM_OfficeStorage_CabinetFiles_DoorR",
+   "kind": "doorR",
+   "location": [
+    42.344,
+    25.8,
+    8.3
+   ]
+  },
+  {
+   "component": "SmallDrawer_4",
+   "mesh": "SM_OfficeStorage_CabinetFiles_SmallDrawer",
+   "kind": "drawer",
+   "location": [
+    66.172,
+    25.8,
+    8.6
+   ]
+  },
+  {
+   "component": "SmallDrawer_3",
+   "mesh": "SM_OfficeStorage_CabinetFiles_SmallDrawer",
+   "kind": "drawer",
+   "location": [
+    66.172,
+    25.8,
+    25.95
+   ]
+  },
+  {
+   "component": "SmallDrawer_2",
+   "mesh": "SM_OfficeStorage_CabinetFiles_SmallDrawer",
+   "kind": "drawer",
+   "location": [
+    66.172,
+    25.8,
+    43.3
+   ]
+  },
+  {
+   "component": "SmallDrawer_1",
+   "mesh": "SM_OfficeStorage_CabinetFiles_SmallDrawer_Lock",
+   "kind": "drawer",
+   "location": [
+    66.172,
+    25.8,
+    60.65
+   ]
+  }
+ ]
+}

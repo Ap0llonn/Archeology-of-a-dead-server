@@ -6,6 +6,7 @@ Run headless from the repo root:
         --python SourceArt/Models/OfficeStorage/generate.py
 
 Outputs (next to this script):
+    cabinets.json                 where each cabinet's doors and drawers go, read by import_ue.py
     SM_OfficeStorage_<Name>.fbx   mesh + UCX collision
     materials.json                palette, read by import_ue.py
     OfficeStorage.blend, preview.png
@@ -289,56 +290,216 @@ def handle_bar(x, z, w, yf, vertical=False):
             b2("Handle", x + w/2 - .016, x + w/2 - .006, yf - .018, yf, z - .005, z + .005)]
 
 
-def credenza(sections):
-    """Low storage cabinet, 183 x 52 x 82.5 cm, oak top.
-    sections: list of (kind, width share) with kind 'doors' (pair), 'door', 'files' (2 drawers),
-    'drawers' (4 small drawers)."""
-    W, D, H = 1.83, 0.52, 0.825
-    x0, x1, yf, yb = -W/2, W/2, -D/2, D/2
-    top0, plinth = H - .025, .08
-    p = [b2("Oak", x0, x1, yf - .005, yb, top0, H, .004),           # top, 5 mm front overhang
-         b2("Laminate", x0, x0 + .018, yf + .02, yb, plinth - .01, top0),   # sides
-         b2("Laminate", x1 - .018, x1, yf + .02, yb, plinth - .01, top0),
-         b2("Laminate", x0 + .018, x1 - .018, yb - .012, yb, plinth, top0),  # back
-         b2("Laminate", x0, x1, yf + .02, yf + .035, top0 - .02, top0),     # rails
-         b2("Plinth", x0 + .02, x1 - .02, yf + .05, yb - .02, 0, plinth),   # recessed plinth
-         b2("Laminate", x0 + .018, x1 - .018, yf + .02, yb - .012, plinth - .018, plinth)]
+W, D, H = 1.83, 0.52, 0.825                # credenza, metres
+X0, X1, YF, YB = -W/2, W/2, -D/2, D/2
+TOP0, PLINTH = H - .025, .08
+FY = YF + .02                              # plane of the cabinet's front edge; doors and drawers lie on it
+ZB, ZT = PLINTH + .003, TOP0 - .023        # bottom and top of the fronts
+GAP = .003
+SHELF = .43                                # top of the shelf behind the doors
+
+
+def spans(sections):
+    """Splits the cabinet's inner width between its sections: [(kind, left, right)]."""
     total = sum(s for _, s in sections)
-    inner0, inner1 = x0 + .018, x1 - .018
-    zb, zt = plinth + .003, top0 - .023
-    fy = yf + .02                    # front faces sit at the side edge
-    gap = .003
-    x = inner0
-    for i, (kind, share) in enumerate(sections):
+    inner0, inner1 = X0 + .018, X1 - .018
+    out, x = [], inner0
+    for kind, share in sections:
         w = (inner1 - inner0) * share / total
-        a, b = x, x + w
-        if i:                         # divider
-            p.append(b2("Laminate", a - .009, a + .009, fy + .005, yb - .012, zb, zt))
-        if kind in ("doors", "door"):
-            n = 2 if kind == "doors" else 1
-            dw = (b - a) / n
-            for k in range(n):
-                da, db = a + k * dw + gap, a + (k + 1) * dw - gap
-                p.append(b2("Front", da, db, fy - .018, fy, zb, zt, .002))
-                hx = db - .04 if (k == 0 and n == 2) or (n == 1 and i == 0) else da + .04
-                if n == 2:
-                    hx = db - .035 if k == 0 else da + .035
-                p += handle_bar(hx, zt - .14, .12, fy - .018, vertical=True)
-            if kind == "doors":       # small lock above the meeting edge
-                p.append(cyl("Steel", .008, .006, 12, xform((b - (b - a)/2, fy - .018, zt - .045), (90, 0, 0))))
-        elif kind in ("files", "drawers"):
-            n = 2 if kind == "files" else 4
-            dh = (zt - zb) / n
-            for k in range(n):
-                za, zz = zb + k * dh + gap, zb + (k + 1) * dh - gap
-                p.append(b2("Front", a + gap, b - gap, fy - .018, fy, za, zz, .002))
-                p += handle_bar((a + b) / 2, zz - min(.05, dh * .25), min(.16, (b - a) * .45), fy - .018)
-                if kind == "files":    # label holder
-                    p.append(b2("Steel", (a+b)/2 - .045, (a+b)/2 + .045, fy - .021, fy - .018, zz - .115, zz - .085))
-                    p.append(b2("Label", (a+b)/2 - .04, (a+b)/2 + .04, fy - .0215, fy - .020, zz - .112, zz - .088))
-            p.append(cyl("Steel", .008, .006, 12, xform(((a + b) / 2, fy - .018, zt - .022), (90, 0, 0))))
-        x = b
-    return p, [(x0, x1, yf, yb, 0, H)]
+        out.append((kind, x, x + w))
+        x += w
+    return out
+
+
+def credenza_body(sections):
+    """Low storage cabinet, 183 x 52 x 82.5 cm, oak top, without its doors and drawers.
+    sections: list of (kind, width share) with kind 'doors' (pair), 'files' (2 drawers), 'drawers' (4 small drawers)."""
+    p = [b2("Oak", X0, X1, YF - .005, YB, TOP0, H, .004)]               # top, 5 mm front overhang
+    hulls = [(X0, X1, YF, YB, TOP0, H)]
+
+    def panel(*e, mat="Laminate", hull=True):
+        p.append(b2(mat, *e))
+        if hull:
+            hulls.append(e)
+    panel(X0, X0 + .018, FY, YB, PLINTH - .01, TOP0)                    # sides
+    panel(X1 - .018, X1, FY, YB, PLINTH - .01, TOP0)
+    panel(X0 + .018, X1 - .018, YB - .012, YB, PLINTH, TOP0)            # back
+    panel(X0, X1, FY, FY + .015, TOP0 - .02, TOP0, hull=False)          # rail
+    panel(X0 + .02, X1 - .02, YF + .05, YB - .02, 0, PLINTH - .018, mat="Plinth")
+    panel(X0 + .018, X1 - .018, FY, YB - .012, PLINTH - .018, PLINTH)   # floor
+    for i, (kind, a, b) in enumerate(spans(sections)):
+        if i:                                                           # divider
+            panel(a - .009, a + .009, FY + .005, YB - .012, PLINTH, TOP0)
+        if kind == "doors":
+            panel(a + .009, b - .009, FY + .02, YB - .012, SHELF - .018, SHELF)
+    return p, hulls
+
+
+def credenza_door(width, side):
+    """A door of a pair, origin on its hinge: the front bottom outer edge. side 'L' hangs on the left, 'R' on the right."""
+    s = 1 if side == "L" else -1
+    h = ZT - ZB
+    e = sorted((0, s * width))
+    p = [b2("Front", e[0], e[1], 0, .018, 0, h, .002)]
+    p += handle_bar(s * (width - .035), h - .14, .12, 0, vertical=True)
+    if side == "R":       # the pair's small lock
+        p.append(cyl("Steel", .008, .006, 12, xform((s * (width - .02), 0, h - .045), (90, 0, 0))))
+    return p, [(e[0], e[1], 0, .018, 0, h)]
+
+
+def credenza_drawer(width, height, files=False, lock=False):
+    """A drawer, origin at the bottom centre of its front face. 'files' adds a label holder."""
+    x = width / 2
+    p = [b2("Front", -x, x, 0, .018, 0, height, .002)]
+    p += handle_bar(0, height - min(.05, height * .25), min(.16, width * .45), 0)
+    if files:
+        p.append(b2("Steel", -.045, .045, -.003, 0, height - .115, height - .085))
+        p.append(b2("Label", -.04, .04, -.0035, -.002, height - .112, height - .088))
+    if lock:
+        p.append(cyl("Steel", .008, .006, 12, xform((0, 0, height - .019), (90, 0, 0))))
+    hulls = [(-x, x, 0, .018, 0, height)]
+    ix, depth, wall = x - .018, .455, height * .72
+    for e in ((-ix, ix, .018, depth, .012, .02), (-ix, -ix + .01, .018, depth, .012, wall),      # floor, sides, back
+              (ix - .01, ix, .018, depth, .012, wall), (-ix, ix, depth - .01, depth, .012, wall)):
+        p.append(b2("Laminate", *e))
+        hulls.append(e)
+    return p, hulls
+
+
+# Cabinets of the office. Doors and drawers are exported apart, so the game can open them.
+CABINETS = {
+    "Doors": [("doors", 1), ("doors", 1)],
+    "Files": [("files", 1), ("doors", 1.25), ("drawers", .8)],
+}
+
+
+def cabinet_parts(name):
+    """The doors and drawers of a cabinet: [(component, prop, builder, origin, kind)]. Written to cabinets.json for
+    import_ue.py; origins are in metres, in Blender's axes."""
+    out = []
+    dy = FY - .018                        # front face of the doors and drawers
+    doors = 0
+    for kind, a, b in spans(CABINETS[name]):
+        if kind == "doors":
+            width = (b - a) / 2 - GAP * 1.5
+            for side, hinge in (("L", a + GAP), ("R", b - GAP)):
+                doors += 1
+                out.append((f"Door_{doors}", f"Cabinet{name}_Door{side}", lambda w=width, s=side: credenza_door(w, s),
+                            (hinge, dy, ZB), "door" + side))
+            continue
+        n = 2 if kind == "files" else 4
+        dh = (ZT - ZB) / n
+        for k in range(n):
+            lock = k == n - 1
+            prop = f"Cabinet{name}_{'FileDrawer' if kind == 'files' else 'SmallDrawer'}{'_Lock' if lock else ''}"
+            # drawers count from the top
+            out.append((f"{'FileDrawer' if kind == 'files' else 'SmallDrawer'}_{n - k}", prop,
+                        lambda w=b - a - 2 * GAP, h=dh - 2 * GAP, f=kind == "files", l=lock: credenza_drawer(w, h, f, l),
+                        ((a + b) / 2, dy, ZB + k * dh + GAP), "drawer"))
+    return out
+
+
+def cabinet_props():
+    props, layout = [], {}
+    for name, sections in CABINETS.items():
+        props.append(("Credenza_" + name, lambda s=sections: credenza_body(s)))
+        layout[name] = []
+        for component, prop, build, origin, kind in cabinet_parts(name):
+            if prop not in [q for q, _ in props]:
+                props.append((prop, build))
+            layout[name].append({"component": component, "mesh": "SM_OfficeStorage_" + prop, "kind": kind,
+                                 "location": [round(v * 100, 3) for v in (origin[0], -origin[1], origin[2])]})   # UE cm
+    with open(os.path.join(OUT, "cabinets.json"), "w") as f:
+        json.dump(layout, f, indent=1)
+    return props
+
+
+# --------------------------------------------------------------------------- things to find in the drawers
+# They lie flat, pivot at the bottom centre, what is written on them facing up with its top toward +Y.
+
+def item_sheet():
+    """A few stapled sheets, 15 x 20 cm."""
+    p = [box("Paper", (random.uniform(-.001, .001), random.uniform(-.001, .001), .0005 + i * .001), (.15, .20, .0008),
+             xform(rot=(0, 0, random.uniform(-1, 1)))) for i in range(3)]
+    p.append(b2("Steel", -.068, -.056, .088, .0895, .0028, .0034))
+    return p, [(-.075, .075, -.10, .10, 0, .004)]
+
+
+def item_old_sheet():
+    """One yellowed sheet."""
+    return [b2("PaperOld", -.075, .075, -.10, .10, 0, .001)], [(-.075, .075, -.10, .10, 0, .004)]
+
+
+def item_slip():
+    """A till receipt, 8 x 16 cm."""
+    return [b2("Paper", -.04, .04, -.08, .08, 0, .001)], [(-.04, .04, -.08, .08, 0, .004)]
+
+
+def item_photo():
+    """An instant photo: white frame, dim party picture."""
+    p = [b2("Label", -.055, .055, -.065, .065, 0, .002),
+         b2("PrinterDark", -.047, .047, -.028, .057, .002, .0023),
+         b2("Cardboard", -.047, .047, -.028, .004, .0023, .0025)]
+    for x, mat in ((-.026, "BinderBlue"), (0, "BinderRed"), (.026, "BinderGreen")):      # three people, two party hats
+        p.append(b2(mat, x - .010, x + .010, -.020, .014, .0025, .0027))
+        p.append(cyl("ReamWrap" if x else "Cardboard", .007, .0003, 12, xform((x, .023, .0024))))
+    return p, [(-.055, .055, -.065, .065, 0, .004)]
+
+
+def item_envelope():
+    """A thick sealed envelope with too much tape."""
+    p = [b2("PaperOld", -.10, .10, -.065, .065, 0, .012, .003)]
+    for x in (-.085, .085):
+        p.append(box("Cardboard", (x, 0, .0122), (.012, .131, .0008)))
+    p.append(b2("Cardboard", -.101, .101, .050, .060, .0118, .0126))
+    return p, [(-.10, .10, -.065, .065, 0, .013)]
+
+
+def item_card():
+    """A folded greeting card with a coloured border."""
+    return [b2("ReamBand", -.08, .08, -.11, .11, 0, .003),
+            b2("Label", -.074, .074, -.104, .104, .003, .0035)], [(-.08, .08, -.11, .11, 0, .004)]
+
+
+def item_pin_box():
+    """A little velvet box with a printed label on its lid."""
+    return [b2("BinderBlue", -.045, .045, -.045, .045, 0, .03, .003),
+            b2("PrinterDark", -.0455, .0455, -.0455, .0455, .017, .018),
+            b2("Label", -.037, .037, -.037, .037, .03, .0305)], [(-.045, .045, -.045, .045, 0, .031)]
+
+
+def item_patch():
+    """A round embroidered patch."""
+    return [cyl("ReamBandRed", .05, .003, 40), cyl("Label", .044, .0034, 40)], [(-.05, .05, -.05, .05, 0, .004)]
+
+
+def item_candy():
+    """A bag of candy with a label taped on."""
+    p = [b2("ReamBandRed", -.06, .06, -.075, .075, 0, .025, .011),
+         b2("ReamBandRed", -.06, .06, -.09, -.07, .011, .013), b2("ReamBandRed", -.06, .06, .07, .09, .011, .013),
+         b2("Label", -.042, .042, -.042, .042, .025, .0256)]
+    return p, [(-.06, .06, -.09, .09, 0, .026)]
+
+
+def item_binder():
+    """An old lever arch binder lying on its back, 25 x 29 cm."""
+    p = [b2("BinderBlack", -.125, .125, -.145, .145, 0, .004), b2("BinderBlack", -.125, .125, -.145, .145, .046, .05, .001),
+         b2("BinderBlack", -.125, -.121, -.145, .145, 0, .05), b2("PaperOld", -.118, .115, -.14, .14, .004, .028),
+         b2("PaperOld", -.08, .08, -.085, .085, .05, .0505)]
+    return p, [(-.125, .125, -.145, .145, 0, .051)]
+
+
+def item_clipboard():
+    """A clipboard, 22 x 30 cm."""
+    return [b2("Cardboard", -.11, .11, -.15, .15, 0, .004), b2("Paper", -.10, .10, -.14, .125, .004, .006),
+            b2("Steel", -.045, .045, .118, .146, .004, .014, .003)], [(-.11, .11, -.15, .15, 0, .008)]
+
+
+def item_lights_box():
+    """A taped cardboard box with a warning on the lid."""
+    p = [b2("Cardboard", -.15, .15, -.11, .11, 0, .12, .003), b2("PaperOld", -.0255, .0255, -.1105, .1105, .02, .1205),
+         b2("Label", -.085, .085, -.085, .085, .1205, .1212)]
+    return p, [(-.15, .15, -.11, .11, 0, .121)]
 
 
 def printer():
@@ -506,8 +667,6 @@ def paper_pile():
 
 
 PROPS = [
-    ("Credenza_Doors", lambda: credenza([("doors", 1), ("doors", 1)])),
-    ("Credenza_Files", lambda: credenza([("files", 1), ("doors", 1.25), ("drawers", .8)])),
     ("Printer", printer),
     ("ReamStack", ream_stack),
     ("PaperBox", paper_box),
@@ -515,6 +674,19 @@ PROPS = [
     ("Binders", binders),
     ("TonerBox", toner_box),
     ("PaperPile", paper_pile),
+] + cabinet_props() + [
+    ("Item_Sheet", item_sheet),
+    ("Item_OldSheet", item_old_sheet),
+    ("Item_Slip", item_slip),
+    ("Item_Photo", item_photo),
+    ("Item_Envelope", item_envelope),
+    ("Item_Card", item_card),
+    ("Item_PinBox", item_pin_box),
+    ("Item_Patch", item_patch),
+    ("Item_Candy", item_candy),
+    ("Item_Binder", item_binder),
+    ("Item_Clipboard", item_clipboard),
+    ("Item_LightsBox", item_lights_box),
 ]
 
 
@@ -568,11 +740,13 @@ def preview():
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     build_materials()
-    # preview layout: both cabinets side by side, dressed as in the level
+    # preview layout: both cabinets side by side, dressed as in the level; the rest in front
     where = {"Credenza_Files": (-1.0, 0, 0), "Credenza_Doors": (1.0, 0, 0),
              "Printer": (-1.2, .02, .825), "ReamStack": (-.75, 0, .825), "TonerBox": (-1.65, -.05, .825),
              "PaperBox": (-.65, .05, 0), "LetterTray": (.35, .03, .825), "Binders": (1.55, .05, .825),
              "PaperPile": (.85, -.03, .825)}
+    cabinets = json.load(open(os.path.join(OUT, "cabinets.json")))
+    loose = -2.0
     for name, fn in PROPS:
         sm = "SM_OfficeStorage_" + name
         parts, hulls = fn()
@@ -581,8 +755,24 @@ def main():
         tris = sum(len(q.vertices) - 2 for q in ob.data.polygons)
         d = ob.dimensions
         print(f"[{sm}] tris {tris} dims cm {d.x*100:.0f} x {d.y*100:.0f} x {d.z*100:.0f}")
+        if name not in where and name.startswith("Item_"):
+            where[name] = (loose, -1.0, 0)
+            loose += .36
         for o in [ob] + cols:
-            o.location = where[name]
+            o.location = where.get(name, (0, 0, -5))
+        # a copy of each door and drawer on its cabinet, opened
+        for cabinet, parts_ in cabinets.items():
+            for i, part in enumerate(q for q in parts_ if q["mesh"] == sm):
+                c = ob.copy()
+                scn = bpy.context.scene.collection
+                scn.objects.link(c)
+                x, y, z = [v / 100 for v in part["location"]]
+                home = where["Credenza_" + cabinet]
+                c.location = (home[0] + x, home[1] - y, z)
+                if part["kind"] == "drawer":
+                    c.location.y -= .2
+                else:
+                    c.rotation_euler.z = math.radians(-70 if part["kind"] == "doorL" else 70)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "OfficeStorage.blend"))
     preview()
 
