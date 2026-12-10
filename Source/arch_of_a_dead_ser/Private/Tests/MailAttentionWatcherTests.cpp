@@ -91,6 +91,29 @@ bool FMailAttentionStartsLitTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMailAttentionStartingMailQuietTest, "ArchDeadServer.Mail.AttentionWatcher.StartingMailStaysQuiet",
+	MailAttentionTests::Flags)
+bool FMailAttentionStartingMailQuietTest::RunTest(const FString& Parameters)
+{
+	using namespace MailTestData;
+	UInvestigationStateSubsystem* State = NewObject<UInvestigationStateSubsystem>(NewObject<UGameInstance>());
+	const FGameplayTag Dave = Tag(TEXT("Computer.Dave"));
+
+	UMailAttentionWatcher* Watcher = NewObject<UMailAttentionWatcher>();
+	TArray<bool> Changes;
+	Watcher->OnChanged.AddLambda([&Changes](bool bHasUnread) { Changes.Add(bHasUnread); });
+	Watcher->Bind(MakeTestMailTable(), Dave, State, /*bStartingMailNeedsAttention*/ false);
+
+	TestFalse(TEXT("Unread mail present at start stays dark"), Watcher->HasUnreadMail());
+	State->AddTag(Tag(TEXT("Incident.Debug.TestMail")));
+	TestTrue(TEXT("Mail arriving during play lights the screen"), Watcher->HasUnreadMail());
+	TestTrue(TEXT("One broadcast on arrival"), Changes == TArray<bool>{true});
+	State->MarkContentRead(ContentTypes::Mail, TEXT("C"), Dave);
+	TestFalse(TEXT("Dark once the new mail is read, even with starting mail unread"), Watcher->HasUnreadMail());
+	TestTrue(TEXT("Off once read"), Changes == TArray<bool>({true, false}));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMailAttentionArrivedEventTest, "ArchDeadServer.Mail.AttentionWatcher.ArrivedOnlyOnNewMail",
 	MailAttentionTests::Flags)
 bool FMailAttentionArrivedEventTest::RunTest(const FString& Parameters)

@@ -19,8 +19,12 @@ class ARCH_OF_A_DEAD_SER_API UMailAttentionWatcher : public UObject
 	GENERATED_BODY()
 
 public:
-	/** Starts listening and registers Table for delayed delivery; doesn't broadcast. A null table or state means never any unread mail. */
-	void Bind(UDataTable* Table, FGameplayTag InComputerId, UInvestigationStateSubsystem* InState);
+	/**
+	 * Starts listening and registers Table for delayed delivery; doesn't broadcast. A null table or state means never any unread mail.
+	 * bStartingMailNeedsAttention false: mail already in the inbox at Bind never lights the screen, only mail that arrives later.
+	 */
+	void Bind(UDataTable* Table, FGameplayTag InComputerId, UInvestigationStateSubsystem* InState,
+		bool bStartingMailNeedsAttention = true);
 	void Unbind();
 
 	bool HasUnreadMail() const { return bHasUnreadMail; }
@@ -44,6 +48,8 @@ private:
 	FGameplayTag ComputerId;
 	bool bHasUnreadMail = false;
 	TSet<FName> KnownMailIds;
+	/** Mail that was already in the inbox at Bind and must not light the screen. */
+	TSet<FName> QuietMailIds;
 	FDelegateHandle TagAddedHandle;
 	FDelegateHandle ContentReadHandle;
 	FDelegateHandle MailDeliveredHandle;

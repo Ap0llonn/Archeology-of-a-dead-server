@@ -203,7 +203,7 @@ if not exists("WBP_MainMenu"):
     s.set_position(unreal.Vector2D(120, 0))
     s.set_auto_size(True)
 
-    text(col, "TitleSmall", "ARCHEOLOGY OF", 20, 260, "9aa3ad")
+    text(col, "TitleSmall", "DEMO - ARCHEOLOGY OF", 20, 260, "9aa3ad")
     _, s = text(col, "TitleBig", "A DEAD SERVER", 46, 60, "f2f4f6")
     s.set_padding(unreal.Margin(0, 4, 0, 56))
 

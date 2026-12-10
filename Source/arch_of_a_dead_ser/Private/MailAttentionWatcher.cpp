@@ -5,7 +5,8 @@
 #include "InvestigationStateSubsystem.h"
 #include "MailInbox.h"
 
-void UMailAttentionWatcher::Bind(UDataTable* Table, FGameplayTag InComputerId, UInvestigationStateSubsystem* InState)
+void UMailAttentionWatcher::Bind(UDataTable* Table, FGameplayTag InComputerId, UInvestigationStateSubsystem* InState,
+	bool bStartingMailNeedsAttention)
 {
 	Unbind();
 	MailTable = Table;
@@ -18,8 +19,9 @@ void UMailAttentionWatcher::Bind(UDataTable* Table, FGameplayTag InComputerId, U
 		MailDeliveredHandle = State->OnMailDeliveredNative.AddUObject(this, &ThisClass::HandleMailDelivered);
 		State->RegisterMailTable(Table);
 	}
-	bHasUnreadMail = ComputeHasUnread();
 	KnownMailIds = CurrentMailIds();
+	QuietMailIds = bStartingMailNeedsAttention ? TSet<FName>() : KnownMailIds;
+	bHasUnreadMail = ComputeHasUnread();
 }
 
 void UMailAttentionWatcher::Unbind()
@@ -38,7 +40,18 @@ void UMailAttentionWatcher::Unbind()
 
 bool UMailAttentionWatcher::ComputeHasUnread() const
 {
-	return MailTable && State && MailInbox::CountUnread(MailInbox::BuildFor(MailTable, ComputerId, State)) > 0;
+	if (!MailTable || !State)
+	{
+		return false;
+	}
+	for (const FMailListItem& Item : MailInbox::BuildFor(MailTable, ComputerId, State))
+	{
+		if (!Item.bRead && !QuietMailIds.Contains(Item.MailId))
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 TSet<FName> UMailAttentionWatcher::CurrentMailIds() const

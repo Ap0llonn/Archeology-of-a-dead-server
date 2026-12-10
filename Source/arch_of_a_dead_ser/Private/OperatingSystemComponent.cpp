@@ -73,7 +73,10 @@ void UOperatingSystemComponent::BeginPlay()
 			Notifications->NotifyMailDelivered(MailId, MailDefaults->NewMailSound);
 		}
 	});
-	MailWatcher->Bind(FindMailTable(), ComputerId, UInvestigationStateSubsystem::Get(this));
+	// Mail already waiting at the start only lights the player's own station, so they can tell which computer is theirs.
+	static const FGameplayTag PlayerComputer = FGameplayTag::RequestGameplayTag(TEXT("Computer.Player"), /*ErrorIfNotFound*/ false);
+	const bool bIsPlayerStation = PlayerComputer.IsValid() && ComputerId.MatchesTagExact(PlayerComputer);
+	MailWatcher->Bind(FindMailTable(), ComputerId, UInvestigationStateSubsystem::Get(this), bIsPlayerStation);
 	if (bStartOnBeginPlay)
 	{
 		StartOS();
