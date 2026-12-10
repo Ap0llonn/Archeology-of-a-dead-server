@@ -1,11 +1,13 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Components/SlateWrapperTypes.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "PauseMenuSubsystem.generated.h"
 
 class FPauseKeyListener;
 class UPauseMenuWidget;
+class USettingsWidget;
 
 /**
  * Esc while walking around the office pauses the game (the shift clock with it) and shows UPauseMenuWidget.
@@ -39,8 +41,16 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UPauseMenuWidget> Menu;
 
+	/** Settings opened from the pause menu, which hides until it closes. */
+	UPROPERTY(Transient)
+	TObjectPtr<USettingsWidget> Settings;
+
+	ESlateVisibility MenuVisibility = ESlateVisibility::Visible;
+
 	TSharedPtr<FPauseKeyListener> KeyListener;
 
+	void OpenSettings();
+	void SettingsClosed();
 	void NewGame();
 	void ReturnToMenu();
 };

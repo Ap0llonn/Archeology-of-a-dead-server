@@ -39,6 +39,7 @@ void UPauseMenuWidget::BuildTree()
 	}
 	AddText(LOCTEXT("Title", "PAUSED"), 46, 60, Bright, 56.f);
 	AddButton(TEXT("Resume"), LOCTEXT("Resume", "Resume"))->OnClicked.AddDynamic(this, &ThisClass::HandleResume);
+	AddButton(TEXT("Settings"), LOCTEXT("Settings", "Settings"))->OnClicked.AddDynamic(this, &ThisClass::HandleSettings);
 	AddButton(TEXT("NewGame"), LOCTEXT("NewGame", "New Game"))->OnClicked.AddDynamic(this, &ThisClass::HandleNewGame);
 	AddButton(TEXT("ReturnToMenu"), LOCTEXT("ReturnToMenu", "Return to Menu"))->OnClicked.AddDynamic(this, &ThisClass::HandleReturnToMenu);
 }
@@ -67,6 +68,11 @@ void UPauseMenuWidget::HandleResume()
 void UPauseMenuWidget::HandleNewGame()
 {
 	OnNewGame.ExecuteIfBound();
+}
+
+void UPauseMenuWidget::HandleSettings()
+{
+	OnSettings.ExecuteIfBound();
 }
 
 #undef LOCTEXT_NAMESPACE

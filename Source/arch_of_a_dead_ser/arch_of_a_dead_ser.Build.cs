@@ -8,7 +8,7 @@ public class arch_of_a_dead_ser : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 	
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "UMG", "GameplayTags" });
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "UMG", "GameplayTags", "EnhancedInput" });
 
 		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore", "RHI" });
 		

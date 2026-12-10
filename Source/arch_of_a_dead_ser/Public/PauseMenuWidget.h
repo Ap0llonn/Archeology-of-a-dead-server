@@ -4,7 +4,7 @@
 #include "GameOverWidget.h"
 #include "PauseMenuWidget.generated.h"
 
-/** Esc menu over the paused office: Resume, New Game, Return to Menu. Same look as the Game Over screen. */
+/** Esc menu over the paused office: Resume, Settings, New Game, Return to Menu. Same look as the Game Over screen. */
 UCLASS()
 class ARCH_OF_A_DEAD_SER_API UPauseMenuWidget : public UGameOverWidget
 {
@@ -15,6 +15,7 @@ public:
 
 	FSimpleDelegate OnResume;
 	FSimpleDelegate OnNewGame;
+	FSimpleDelegate OnSettings;
 
 protected:
 	virtual void BuildTree() override;
@@ -26,4 +27,7 @@ protected:
 
 	UFUNCTION()
 	void HandleNewGame();
+
+	UFUNCTION()
+	void HandleSettings();
 };

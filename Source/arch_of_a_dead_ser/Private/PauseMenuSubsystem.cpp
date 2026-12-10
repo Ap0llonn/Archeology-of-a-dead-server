@@ -8,6 +8,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameOverSubsystem.h"
 #include "PauseMenuWidget.h"
+#include "SettingsWidget.h"
 #include "TimerManager.h"
 #include "Widgets/SViewport.h"
 
@@ -93,6 +94,7 @@ void UPauseMenuSubsystem::Open()
 	Player->FlushPressedKeys();
 	Menu = CreateWidget<UPauseMenuWidget>(Player, UPauseMenuWidget::StaticClass());
 	Menu->OnResume.BindUObject(this, &ThisClass::Resume);
+	Menu->OnSettings.BindUObject(this, &ThisClass::OpenSettings);
 	Menu->OnNewGame.BindUObject(this, &ThisClass::NewGame);
 	Menu->OnReturnToMenu.BindUObject(this, &ThisClass::ReturnToMenu);
 	Menu->AddToViewport(900);
@@ -125,6 +127,36 @@ void UPauseMenuSubsystem::Resume()
 		}));
 	}
 	UE_LOG(LogPauseMenu, Display, TEXT("Resumed."));
+}
+
+void UPauseMenuSubsystem::OpenSettings()
+{
+	if (!Menu || Settings)
+	{
+		return;
+	}
+	Settings = USettingsWidget::OpenSettingsMenu(this);
+	if (Settings)
+	{
+		MenuVisibility = Menu->GetVisibility();
+		Menu->SetVisibility(ESlateVisibility::Collapsed);
+		Settings->OnClosed.BindUObject(this, &ThisClass::SettingsClosed);
+	}
+}
+
+void UPauseMenuSubsystem::SettingsClosed()
+{
+	Settings = nullptr;
+	APlayerController* Player = GetWorld()->GetFirstPlayerController();
+	if (!Menu || !Player)
+	{
+		return;
+	}
+	// Back on the pause menu, with the keyboard so Esc resumes.
+	Menu->SetVisibility(MenuVisibility);
+	FInputModeUIOnly InputMode;
+	InputMode.SetWidgetToFocus(Menu->TakeWidget());
+	Player->SetInputMode(InputMode);
 }
 
 void UPauseMenuSubsystem::NewGame()

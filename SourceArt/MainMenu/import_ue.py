@@ -289,7 +289,7 @@ if not exists("WBP_MainMenu"):
         UMG.call_method("ToggleWidgetAsVariable", (wbp, w, True))
     BT.compile_blueprint(wbp)
 
-    CLICKS = ("NewGame", "HowToPlay", "Back", "Quit")       # Continue and Options are not wired yet
+    CLICKS = ("NewGame", "Options", "HowToPlay", "Back", "Quit")       # Continue is not wired yet
     for name in CLICKS:
         UMG.call_method("BindToEventProperty", (wbp, "OnClicked", "Button_" + name, unreal.Button.static_class()))
     G = Graph(wbp, clear=False)
@@ -310,6 +310,8 @@ if not exists("WBP_MainMenu"):
     G.x = 350
     quit_ = G.node("Game|QuitGame", 500)
     G.chain(ev["Quit"], quit_)
+    G.x = 350
+    G.chain(ev["Options"], G.node("SettingsMenu|OpenSettingsMenu", 1600))     # C++ USettingsWidget
     for y, name, hide, reveal in ((800, "HowToPlay", "Menu", "HowToPlay"), (1200, "Back", "HowToPlay", "Menu")):
         G.x = 350
         steps = [ev[name]]
