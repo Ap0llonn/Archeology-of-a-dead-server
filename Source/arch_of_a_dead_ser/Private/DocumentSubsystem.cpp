@@ -45,5 +45,14 @@ bool UDocumentSubsystem::ReadNote(const AActor& Actor, FName& OutItemId, FText& 
 		}
 	}
 	OutText = Text->GetPropertyValue_InContainer(&Actor);
+	// A note can say more than what fits on its face.
+	if (const FTextProperty* Document = FindFProperty<FTextProperty>(Actor.GetClass(), TEXT("DocumentText")))
+	{
+		const FText& FullText = Document->GetPropertyValue_InContainer(&Actor);
+		if (!FullText.IsEmpty())
+		{
+			OutText = FullText;
+		}
+	}
 	return !OutItemId.IsNone() && !OutText.IsEmpty();
 }

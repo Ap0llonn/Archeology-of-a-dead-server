@@ -9,6 +9,7 @@
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
 #include "Components/ScrollBox.h"
+#include "Components/ScrollBoxSlot.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
@@ -256,7 +257,7 @@ void UInventoryWidget::SetItems(TArray<FInventoryEntry> InItems)
 	const bool bEmpty = Items.IsEmpty();
 	CountText->SetText(FText::AsNumber(Items.Num()));
 	EmptyText->SetVisibility(bEmpty ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
-	Details->SetVisibility(bEmpty ? ESlateVisibility::Hidden : ESlateVisibility::HitTestInvisible);
+	Details->SetVisibility(bEmpty ? ESlateVisibility::Hidden : ESlateVisibility::SelfHitTestInvisible);
 	SelectedIndex = INDEX_NONE;
 	SelectItem(0);
 }
@@ -283,7 +284,9 @@ void UInventoryWidget::SelectItem(int32 Index)
 	ShowText(DetailName, Item.DisplayName);
 	ShowText(DetailDescription, Item.Description);
 	DetailWriting->SetText(Item.Writing);
-	DetailPaper->SetVisibility(Item.Writing.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	// Visible, so the mouse wheel scrolls a long text.
+	DetailPaper->SetVisibility(Item.Writing.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+	DetailPaper->ScrollToStart();
 
 	UObject* Icon = Item.Icon.Get();
 	if (Icon)
@@ -316,6 +319,12 @@ FReply UInventoryWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const
 	if (Key == EKeys::Up || Key == EKeys::W)
 	{
 		SelectItem(SelectedIndex - 1);
+		return FReply::Handled();
+	}
+	if ((Key == EKeys::PageDown || Key == EKeys::PageUp) && DetailPaper)
+	{
+		const float Page = Key == EKeys::PageDown ? 200.f : -200.f;
+		DetailPaper->SetScrollOffset(FMath::Clamp(DetailPaper->GetScrollOffset() + Page, 0.f, DetailPaper->GetScrollOffsetOfEnd()));
 		return FReply::Handled();
 	}
 	return Super::NativeOnPreviewKeyDown(Geometry, KeyEvent);
@@ -357,8 +366,8 @@ void UInventoryWidget::BuildTree()
 	WidgetTree->RootWidget = Dim;
 
 	USizeBox* Frame = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("Frame"));
-	Frame->SetWidthOverride(760.f);
-	Frame->SetHeightOverride(440.f);
+	Frame->SetWidthOverride(960.f);
+	Frame->SetHeightOverride(700.f);
 	Dim->SetContent(Frame);
 
 	UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Panel"));
@@ -442,11 +451,20 @@ void UInventoryWidget::BuildTree()
 	DetailDescription->SetAutoWrapText(true);
 	DetailColumn->AddChildToVerticalBox(DetailDescription)->SetPadding(FMargin(0.f, 12.f, 0.f, 0.f));
 
+	// A long text scrolls inside the room left under the description.
+	DetailPaper = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("DetailScroll"));
+	DetailPaper->SetIsFocusable(false);
+	UVerticalBoxSlot* PaperSlot = DetailColumn->AddChildToVerticalBox(DetailPaper);
+	PaperSlot->SetPadding(FMargin(0.f, 16.f, 0.f, 0.f));
+	PaperSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+
 	UBorder* Paper = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("DetailPaper"));
 	Paper->SetBrush(InventoryUi::MakeBrush(LineTexture, FVector2D(1.f), InventoryUi::PaperColor));
 	Paper->SetPadding(FMargin(20.f, 14.f));
-	DetailColumn->AddChildToVerticalBox(Paper)->SetPadding(FMargin(0.f, 16.f, 0.f, 0.f));
-	DetailPaper = Paper;
+	if (UScrollBoxSlot* SheetSlot = Cast<UScrollBoxSlot>(DetailPaper->AddChild(Paper)))
+	{
+		SheetSlot->SetHorizontalAlignment(HAlign_Fill);
+	}
 
 	DetailWriting = MakeText(TEXT("DetailWriting"), 22, InventoryUi::InkColor);
 	DetailWriting->SetFont(FSlateFontInfo(HandwritingFont, 22));

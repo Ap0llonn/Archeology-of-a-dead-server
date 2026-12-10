@@ -7,6 +7,7 @@
 
 class UActorComponent;
 class UImage;
+class UScrollBox;
 class UTextBlock;
 class UTexture2D;
 class UVerticalBox;
@@ -120,7 +121,7 @@ private:
 	TObjectPtr<UTextBlock> DetailDescription;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UWidget> DetailPaper;
+	TObjectPtr<UScrollBox> DetailPaper;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> DetailWriting;

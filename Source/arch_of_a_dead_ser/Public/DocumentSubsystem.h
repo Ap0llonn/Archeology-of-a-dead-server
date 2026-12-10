@@ -7,6 +7,7 @@
 /**
  * Remembers what is written on every note in the level, so the inventory can still show it after the note is
  * picked up and gone. A note is any actor with a "PostItText" text and an "InventoryItem" struct, such as BP_PostIt.
+ * If it also has a "DocumentText", that is what the inventory shows, and PostItText is only what is written on its face.
  */
 UCLASS()
 class ARCH_OF_A_DEAD_SER_API UDocumentSubsystem : public UWorldSubsystem
