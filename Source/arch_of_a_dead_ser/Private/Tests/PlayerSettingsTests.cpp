@@ -1,6 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "DeadServerUserSettings.h"
+#include "DifficultyWidget.h"
 #include "InputAction.h"
 #include "InputModifierLookSettings.h"
 #include "Misc/AutomationTest.h"
@@ -63,6 +64,34 @@ bool FPlayerSettingsSetupTest::RunTest(const FString&)
 		});
 		TestTrue(FString::Printf(TEXT("%s has Player Look Settings"), Path), bHasModifier);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPlayerSettingsDifficultyTest, "ArchDeadServer.Settings.Difficulty",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FPlayerSettingsDifficultyTest::RunTest(const FString&)
+{
+	UDeadServerUserSettings* Settings = UDeadServerUserSettings::Get();
+	if (!TestNotNull(TEXT("Settings"), Settings))
+	{
+		return false;
+	}
+	const bool bWas = Settings->bHardcore;
+	int32 Changes = 0;
+	const FDelegateHandle Handle = UDeadServerUserSettings::OnHardcoreChanged.AddLambda([&Changes] { ++Changes; });
+
+	// bSave false: the test must not write the player's settings file.
+	UDifficultyWidget::ApplyDifficulty(true, false);
+	TestTrue(TEXT("Hardcore choice sets bHardcore"), Settings->bHardcore);
+	UDifficultyWidget::ApplyDifficulty(false, false);
+	TestFalse(TEXT("Normal choice clears bHardcore"), Settings->bHardcore);
+	TestEqual(TEXT("Objectives are told about each change"), Changes, bWas ? 1 : 2);
+
+	UDeadServerUserSettings::OnHardcoreChanged.Remove(Handle);
+	Settings->SetHardcore(bWas);
+	TestNull(TEXT("No player, no screen"), UDifficultyWidget::OpenDifficultyMenu(nullptr));
+	TestTrue(TEXT("New Game opens the office"), FString(UDifficultyWidget::GameMap).EndsWith(TEXT("MainOffice")));
 	return true;
 }
 

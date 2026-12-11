@@ -301,12 +301,8 @@ if not exists("WBP_MainMenu"):
         else:
             BT.delete_node(n)
     G.x = 350
-    pc = G.node("Game|GetPlayerController", 200)
-    mode = G.node("Input|SetInputModeGameOnly", 0, PlayerController=(pc, "ReturnValue"))
-    cur = G.node("Class|PlayerController|SetShowMouseCursor", 0, bShowMouseCursor="false")
-    BT.connect_pins(pin(pc, "ReturnValue", True), pin(cur, "self"))
-    go = G.node("Game|OpenLevel(byObjectReference)", 0, Level="/Game/Maps/MainOffice.MainOffice")
-    G.chain(ev["NewGame"], mode, cur, go)
+    # C++ UDifficultyWidget: Normal or Hardcore, then game input and OpenLevel MainOffice (difficulty_ue.py).
+    G.chain(ev["NewGame"], G.node("DifficultyMenu|OpenDifficultyMenu", 0))
     G.x = 350
     quit_ = G.node("Game|QuitGame", 500)
     G.chain(ev["Quit"], quit_)
