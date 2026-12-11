@@ -76,6 +76,9 @@ public:
 
 	bool IsTyping() const { return Typing.IsActive(); }
 
+	/** Marked read (App/Terminal) once the player has the terminal open: it shows the "Open the server room terminal" step done. */
+	static inline const FName OpenedAppId = TEXT("Terminal");
+
 protected:
 	UPROPERTY(BlueprintReadOnly, Category = "Terminal", meta = (BindWidget))
 	TObjectPtr<UScrollBox> TranscriptBox;
@@ -90,6 +93,7 @@ protected:
 	TObjectPtr<UScrollBox> NotebookList;
 
 	virtual void NativeOnInitialized() override;
+	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 	virtual FReply NativeOnPreviewKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
@@ -109,6 +113,7 @@ private:
 	void RefreshPrompt();
 	void FinishTyping();
 	void FocusInput();
+	void MarkOpenedByPlayer();
 
 	TWeakObjectPtr<UTerminalOsComponent> BoundTerminal;
 	FDelegateHandle TranscriptHandle;

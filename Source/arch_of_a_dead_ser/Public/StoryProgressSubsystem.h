@@ -11,6 +11,7 @@ class UObjectiveSubsystem;
 /**
  * The story after the player first logs in to legacy01: reading certain emails reaches story tags, and the HUD
  * objective follows those tags until legacy01 is turned off. UFirstShiftObjective owns everything before that.
+ * In hardcore mode the objective stays "Fix the issue", with no steps or hints.
  */
 UCLASS()
 class ARCH_OF_A_DEAD_SER_API UStoryProgressSubsystem : public UGameInstanceSubsystem
@@ -44,10 +45,12 @@ private:
 	FDelegateHandle ContentReadHandle;
 	FDelegateHandle TagAddedHandle;
 	FDelegateHandle ResetHandle;
+	FDelegateHandle HardcoreHandle;
 
 	void Bind(UInvestigationStateSubsystem* InState, UObjectiveSubsystem* InObjectives);
 	void HandleContentRead(FName ContentType, FName ContentId, FGameplayTag ComputerId);
 	void HandleTagAdded(FGameplayTag Tag);
 	void HandleReset();
+	void HandleHardcoreChanged();
 	void CrossOutTasks();
 };

@@ -15,6 +15,8 @@ namespace Story
 	{
 		const TCHAR* Tag;
 		FText Text;
+		/** Shown under the task while it is the next one to do, except in hardcore mode. */
+		FText Hint = FText::GetEmpty();
 	};
 
 	struct FChapter
@@ -29,9 +31,12 @@ namespace Story
 	{
 		static const TArray<FChapter> All = {
 			{ TEXT("Incident.Legacy01.Connected"), LOCTEXT("Investigate", "What's wrong with legacy01?"), {
-				{ TEXT("Incident.Legacy01.ProcessesSeen"), LOCTEXT("Processes", "See what legacy01 is running") },
-				{ TEXT("Incident.Legacy01.DeletedExeFound"), LOCTEXT("Inspect", "Inspect inventory-sync") },
-				{ TEXT("Incident.Legacy01.CleanupRead"), LOCTEXT("Cleanup", "Find out who deleted it: check Dave's computer") } } },
+				{ TEXT("Incident.Legacy01.ProcessesSeen"), LOCTEXT("Processes", "See what legacy01 is running"),
+					LOCTEXT("ProcessesHint", "The wiki's Server Troubleshooting page has the commands. Once read, they appear in the terminal's notebook.") },
+				{ TEXT("Incident.Legacy01.DeletedExeFound"), LOCTEXT("Inspect", "Inspect inventory-sync"),
+					LOCTEXT("InspectHint", "Commands marked NEW in the notebook were just discovered. Try them.") },
+				{ TEXT("Incident.Legacy01.CleanupRead"), LOCTEXT("Cleanup", "Find out who deleted it: check Dave's computer"),
+					LOCTEXT("CleanupHint", "If Dave's computer asks for a password, search around Dave's desk. People here write theirs down.") } } },
 			{ TEXT("Incident.Legacy01.CleanupRead"), LOCTEXT("Migrate", "Save inventory-sync before 10:00"), {
 				{ TEXT("Incident.Migration.RepositoryFound"), LOCTEXT("Repository", "Find another copy: check Alex's computer") },
 				{ TEXT("Incident.Migration.NewServerConnected"), LOCTEXT("NewServer", "Log in to the new server, inv-new01") },
@@ -77,6 +82,10 @@ void UStoryProgressSubsystem::Bind(UInvestigationStateSubsystem* InState, UObjec
 {
 	State = InState;
 	Objectives = InObjectives;
+	if (Objectives)
+	{
+		HardcoreHandle = Objectives->OnHardcoreChangedNative.AddUObject(this, &ThisClass::HandleHardcoreChanged);
+	}
 	if (State)
 	{
 		ContentReadHandle = State->OnContentReadNative.AddUObject(this, &ThisClass::HandleContentRead);
@@ -93,6 +102,10 @@ void UStoryProgressSubsystem::Deinitialize()
 		State->OnContentReadNative.Remove(ContentReadHandle);
 		State->OnTagAddedNative.Remove(TagAddedHandle);
 		State->OnResetNative.Remove(ResetHandle);
+	}
+	if (Objectives)
+	{
+		Objectives->OnHardcoreChangedNative.Remove(HardcoreHandle);
 	}
 	Super::Deinitialize();
 }
@@ -148,17 +161,40 @@ void UStoryProgressSubsystem::ShowWantedChapter()
 		return;
 	}
 	Chapter = Wanted;
+	if (Objectives->IsHardcore())
+	{
+		// Hardcore: the same "Fix the issue" from the incident to the end, with no steps.
+		if (!Objectives->GetTitle().EqualTo(UObjectiveSubsystem::HardcoreTitle()) || Objectives->GetTasks().Num() > 0)
+		{
+			Objectives->SetObjective(UObjectiveSubsystem::HardcoreTitle());
+		}
+		return;
+	}
 	Objectives->SetObjective(Story::Chapters()[Chapter].Title);
 	for (const Story::FTask& Task : Story::Chapters()[Chapter].Tasks)
 	{
 		Objectives->AddTask(FName(Task.Tag), Task.Text);
+		if (!Task.Hint.IsEmpty())
+		{
+			Objectives->SetTaskHint(FName(Task.Tag), Task.Hint);
+		}
 	}
 	CrossOutTasks();
 }
 
+void UStoryProgressSubsystem::HandleHardcoreChanged()
+{
+	if (Chapter != INDEX_NONE)
+	{
+		// Rebuild the current chapter in the new mode.
+		Chapter = INDEX_NONE;
+		ShowWantedChapter();
+	}
+}
+
 void UStoryProgressSubsystem::CrossOutTasks()
 {
-	if (!Objectives || !Story::Chapters().IsValidIndex(Chapter))
+	if (!Objectives || !Story::Chapters().IsValidIndex(Chapter) || Objectives->IsHardcore())
 	{
 		return;
 	}

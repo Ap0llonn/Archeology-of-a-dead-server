@@ -1,5 +1,6 @@
 #include "ObjectiveSubsystem.h"
 
+#include "DeadServerUserSettings.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
@@ -53,6 +54,53 @@ UObjectiveSubsystem* UObjectiveSubsystem::Get(const UObject* WorldContextObject)
 	const UWorld* World = WorldContextObject ? WorldContextObject->GetWorld() : nullptr;
 	const UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
 	return GameInstance ? GameInstance->GetSubsystem<UObjectiveSubsystem>() : nullptr;
+}
+
+#define LOCTEXT_NAMESPACE "Objective"
+
+FText UObjectiveSubsystem::HardcoreTitle()
+{
+	return LOCTEXT("Hardcore", "Fix the issue");
+}
+
+#undef LOCTEXT_NAMESPACE
+
+void UObjectiveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	HardcoreHandle = UDeadServerUserSettings::OnHardcoreChanged.AddUObject(this, &ThisClass::HandleHardcoreChanged);
+}
+
+void UObjectiveSubsystem::Deinitialize()
+{
+	UDeadServerUserSettings::OnHardcoreChanged.Remove(HardcoreHandle);
+	HardcoreHandle.Reset();
+	Super::Deinitialize();
+}
+
+bool UObjectiveSubsystem::IsHardcore() const
+{
+	if (HardcoreOverride.IsSet())
+	{
+		return HardcoreOverride.GetValue();
+	}
+	const UDeadServerUserSettings* Settings = UDeadServerUserSettings::Get();
+	return Settings && Settings->bHardcore;
+}
+
+void UObjectiveSubsystem::HandleHardcoreChanged()
+{
+	OnHardcoreChangedNative.Broadcast();
+	Broadcast();
+}
+
+void UObjectiveSubsystem::SetTaskHint(FName Id, FText Hint)
+{
+	if (FObjectiveTask* Task = Tasks.FindByPredicate([Id](const FObjectiveTask& T) { return T.Id == Id; }))
+	{
+		Task->Hint = MoveTemp(Hint);
+		Broadcast();
+	}
 }
 
 void UObjectiveSubsystem::SetObjective(FText InTitle)

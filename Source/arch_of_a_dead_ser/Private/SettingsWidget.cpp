@@ -144,6 +144,10 @@ void USettingsWidget::BuildTree()
 	Previous->OnClicked.AddDynamic(this, &ThisClass::HandleDisplayMode);
 	Next->OnClicked.AddDynamic(this, &ThisClass::HandleDisplayMode);
 
+	AddChoice(TEXT("Hardcore"), LOCTEXT("Hardcore", "Hardcore mode (no hints)"), HardcoreText, Previous, Next);
+	Previous->OnClicked.AddDynamic(this, &ThisClass::HandleHardcore);
+	Next->OnClicked.AddDynamic(this, &ThisClass::HandleHardcore);
+
 	// Space between the settings and Back.
 	Cast<UVerticalBoxSlot>(Column->GetChildAt(Column->GetChildrenCount() - 1)->Slot)->SetPadding(FMargin(0.f, 0.f, 0.f, 36.f));
 	AddButton(TEXT("Back"), LOCTEXT("Back", "Back"))->OnClicked.AddDynamic(this, &ThisClass::HandleBack);
@@ -290,6 +294,7 @@ void USettingsWidget::Refresh()
 	EffectsText->SetText(Percent(Settings->EffectsVolume));
 	QualityText->SetText(QualityName(Settings->GetOverallScalabilityLevel()).ToUpper());
 	DisplayText->SetText(Settings->GetFullscreenMode() == EWindowMode::Windowed ? LOCTEXT("Windowed", "WINDOWED") : LOCTEXT("Fullscreen", "FULLSCREEN"));
+	HardcoreText->SetText(Settings->bHardcore ? LOCTEXT("On", "ON") : LOCTEXT("Off", "OFF"));
 }
 
 void USettingsWidget::HandleSensitivity(float Value)
@@ -336,6 +341,15 @@ void USettingsWidget::HandleInvertY()
 	if (UDeadServerUserSettings* Settings = UDeadServerUserSettings::Get())
 	{
 		Settings->bInvertY = !Settings->bInvertY;
+		Refresh();
+	}
+}
+
+void USettingsWidget::HandleHardcore()
+{
+	if (UDeadServerUserSettings* Settings = UDeadServerUserSettings::Get())
+	{
+		Settings->SetHardcore(!Settings->bHardcore);
 		Refresh();
 	}
 }

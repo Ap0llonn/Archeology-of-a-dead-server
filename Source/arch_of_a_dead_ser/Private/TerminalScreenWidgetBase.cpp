@@ -3,7 +3,9 @@
 #include "Components/EditableText.h"
 #include "Components/ScrollBox.h"
 #include "Components/TextBlock.h"
+#include "ContentTypes.h"
 #include "Engine/Font.h"
+#include "InvestigationStateSubsystem.h"
 #include "TerminalNotebookEntryWidget.h"
 #include "TerminalOsComponent.h"
 #include "UObject/ConstructorHelpers.h"
@@ -98,6 +100,26 @@ void UTerminalScreenWidgetBase::BindTerminal(UTerminalOsComponent* Terminal)
 	RebuildNotebook();
 	RefreshPrompt();
 	FocusInput();
+	MarkOpenedByPlayer();
+}
+
+void UTerminalScreenWidgetBase::NativeConstruct()
+{
+	Super::NativeConstruct();
+	MarkOpenedByPlayer();
+}
+
+void UTerminalScreenWidgetBase::MarkOpenedByPlayer()
+{
+	// Only the full-screen copy counts: a copy drawn on a monitor in the world is not in the viewport.
+	if (!BoundTerminal.IsValid() || !IsInViewport())
+	{
+		return;
+	}
+	if (UInvestigationStateSubsystem* State = UInvestigationStateSubsystem::Get(this))
+	{
+		State->MarkContentRead(ContentTypes::App, OpenedAppId, FGameplayTag());
+	}
 }
 
 void UTerminalScreenWidgetBase::OnTranscriptChanged()
@@ -216,6 +238,11 @@ void UTerminalScreenWidgetBase::HandleInputCommitted(const FText& Text, ETextCom
 	}
 	if (UTerminalOsComponent* Terminal = BoundTerminal.Get())
 	{
+		if (UInvestigationStateSubsystem* State = UInvestigationStateSubsystem::Get(this))
+		{
+			// Typing into the terminal means the player has it open.
+			State->MarkContentRead(ContentTypes::App, OpenedAppId, FGameplayTag());
+		}
 		const FString Raw = Text.ToString();
 		InputBox->SetText(FText::GetEmpty());
 		Terminal->SubmitInput(Raw);

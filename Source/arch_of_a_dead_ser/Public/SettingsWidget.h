@@ -11,7 +11,7 @@ class UDeadServerUserSettings;
 
 /**
  * Settings screen, from the main menu's Options button and the pause menu: mouse sensitivity, invert Y,
- * volumes, graphics quality and window mode. Changes apply at once and are saved when the screen closes.
+ * volumes, graphics quality, window mode and hardcore mode (no hints). Changes apply at once and are saved when the screen closes.
  * Same look as the pause and Game Over screens.
  */
 UCLASS()
@@ -57,6 +57,9 @@ protected:
 	void HandleInvertY();
 
 	UFUNCTION()
+	void HandleHardcore();
+
+	UFUNCTION()
 	void HandleQualityDown();
 
 	UFUNCTION()
@@ -89,6 +92,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> DisplayText;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> HardcoreText;
 
 	bool bClosed = false;
 

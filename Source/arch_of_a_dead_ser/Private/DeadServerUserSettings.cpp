@@ -14,6 +14,8 @@ namespace PlayerSettingsAudio
 	const TCHAR* Effects = TEXT("/Game/Sounds/Classes/SC_Effects.SC_Effects");
 }
 
+FSimpleMulticastDelegate UDeadServerUserSettings::OnHardcoreChanged;
+
 UDeadServerUserSettings* UDeadServerUserSettings::Get()
 {
 	return GEngine ? Cast<UDeadServerUserSettings>(GEngine->GetGameUserSettings()) : nullptr;
@@ -27,6 +29,16 @@ void UDeadServerUserSettings::SetToDefaults()
 	MasterVolume = 1.f;
 	MusicVolume = 1.f;
 	EffectsVolume = 1.f;
+	SetHardcore(false);
+}
+
+void UDeadServerUserSettings::SetHardcore(bool bValue)
+{
+	if (bHardcore != bValue)
+	{
+		bHardcore = bValue;
+		OnHardcoreChanged.Broadcast();
+	}
 }
 
 FVector UDeadServerUserSettings::ApplyLook(const FVector& Look, float Sensitivity, bool bInvert)

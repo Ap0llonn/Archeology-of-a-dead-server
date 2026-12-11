@@ -85,6 +85,7 @@ void UObjectiveHudWidget::NativePreConstruct()
 		TArray<FObjectiveTask> Sample;
 		Sample.Add(MakeTask(TEXT("Login"), LOCTEXT("SampleDone", "Log in to your workstation"), true));
 		Sample.Add(MakeTask(TEXT("Mail"), LOCTEXT("SampleMail", "Read the welcome email"), false));
+		Sample.Last().Hint = LOCTEXT("SampleHint", "Your desk has your name on it. Open Mail on its computer.");
 		Sample.Add(MakeTask(TEXT("Wiki"), LOCTEXT("SampleWiki", "Open the internal wiki"), false));
 		Populate(LOCTEXT("SampleTitle", "First shift"), Sample);
 	}
@@ -191,6 +192,11 @@ void UObjectiveHudWidget::Populate(const FText& Title, const TArray<FObjectiveTa
 
 	TitleText->SetText(FText::FromString(Title.ToString().ToUpper()));
 
+	// Only the next task to do shows its hint, and hardcore mode shows none.
+	const UObjectiveSubsystem* Objectives = IsDesignTime() ? nullptr : UObjectiveSubsystem::Get(this);
+	const bool bShowHints = !(Objectives && Objectives->IsHardcore());
+	const int32 HintIndex = Tasks.IndexOfByPredicate([](const FObjectiveTask& T) { return !T.bCompleted; });
+
 	int32 Completed = 0;
 	TaskList->ClearChildren();
 	for (int32 Index = 0; Index < Tasks.Num(); ++Index)
@@ -218,7 +224,18 @@ void UObjectiveHudWidget::Populate(const FText& Title, const TArray<FObjectiveTa
 		{
 			Text->SetStrikeBrush(ObjectiveHud::MakeBrush(LineTexture, FVector2D(1.f, 1.f), DoneColor));
 		}
-		UHorizontalBoxSlot* TextSlot = Row->AddChildToHorizontalBox(Text);
+		UVerticalBox* TextColumn = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		TextColumn->AddChildToVerticalBox(Text);
+		if (bShowHints && Index == HintIndex && !Task.Hint.IsEmpty())
+		{
+			UTextBlock* Hint = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			Hint->SetText(FText::Format(LOCTEXT("Hint", "> {0}"), Task.Hint));
+			Hint->SetFont(MakeFont(9, NAME_None));
+			Hint->SetAutoWrapText(true);
+			Hint->SetColorAndOpacity(HintColor);
+			TextColumn->AddChildToVerticalBox(Hint)->SetPadding(FMargin(0.f, 4.f, 0.f, 0.f));
+		}
+		UHorizontalBoxSlot* TextSlot = Row->AddChildToHorizontalBox(TextColumn);
 		TextSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		TextSlot->SetPadding(FMargin(10.f, 0.f, 0.f, 0.f));
 	}

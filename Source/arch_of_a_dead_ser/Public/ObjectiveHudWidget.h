@@ -60,6 +60,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Objective HUD|Style")
 	FLinearColor DoneColor = FLinearColor::FromSRGBColor(FColor(0x8b, 0x93, 0x9c));
 
+	/** The hint under the next task to do. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Objective HUD|Style")
+	FLinearColor HintColor = FLinearColor::FromSRGBColor(FColor(0xe0, 0xb0, 0x5a));
+
 	/** Rebuilds the panel from UObjectiveSubsystem. Called automatically on every change. */
 	UFUNCTION(BlueprintCallable, Category = "Objective HUD")
 	void Refresh();

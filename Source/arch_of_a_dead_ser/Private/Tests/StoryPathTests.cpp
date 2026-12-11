@@ -41,6 +41,8 @@ namespace StoryPathTests
 			UGameInstance* Game = NewObject<UGameInstance>();
 			State = NewObject<UInvestigationStateSubsystem>(Game);
 			Objectives = NewObject<UObjectiveSubsystem>(Game);
+			// The player's own Hardcore setting must not change the result.
+			Objectives->SetHardcoreForTest(false);
 			Story = NewObject<UStoryProgressSubsystem>(Game);
 			Story->InitializeForTest(State, Objectives);
 			Clock = NewObject<UShiftClockSubsystem>();
@@ -130,6 +132,33 @@ bool FStoryPathToWinTest::RunTest(const FString& Parameters)
 	F.Type({ TEXT("poweroff") });
 	TestTrue(TEXT("Won"), F.Has(TEXT("Incident.Ending.LegacyRetired")));
 	TestFalse(TEXT("Not lost"), F.Has(TEXT("Incident.Ending.ProductionDown")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FStoryHintsTest, "ArchDeadServer.Story.Hints", StoryPathTests::Flags)
+bool FStoryHintsTest::RunTest(const FString& Parameters)
+{
+	StoryPathTests::FFixture F;
+	F.State->AddTag(MaintenanceTags::IncidentStart());
+	F.State->AddTag(TerminalTestData::Tag(TEXT("Incident.Legacy01.Connected")));
+	TestEqual(TEXT("Objective 1"), F.Objective(), FString(TEXT("What's wrong with legacy01?")));
+	TestEqual(TEXT("Three steps"), F.Objectives->GetTasks().Num(), 3);
+	TestFalse(TEXT("The first step has a hint"), F.Objectives->GetTasks()[0].Hint.IsEmpty());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FStoryHardcoreTest, "ArchDeadServer.Story.Hardcore", StoryPathTests::Flags)
+bool FStoryHardcoreTest::RunTest(const FString& Parameters)
+{
+	StoryPathTests::FFixture F;
+	F.Objectives->SetHardcoreForTest(true);
+	F.State->AddTag(MaintenanceTags::IncidentStart());
+	F.State->AddTag(TerminalTestData::Tag(TEXT("Incident.Legacy01.Connected")));
+	TestEqual(TEXT("Only 'Fix the issue'"), F.Objective(), UObjectiveSubsystem::HardcoreTitle().ToString());
+	TestEqual(TEXT("No steps"), F.Objectives->GetTasks().Num(), 0);
+	F.State->AddTag(TerminalTestData::Tag(TEXT("Incident.Legacy01.CleanupRead")));
+	TestEqual(TEXT("Still 'Fix the issue' in chapter 2"), F.Objective(), UObjectiveSubsystem::HardcoreTitle().ToString());
+	TestEqual(TEXT("Still no steps"), F.Objectives->GetTasks().Num(), 0);
 	return true;
 }
 

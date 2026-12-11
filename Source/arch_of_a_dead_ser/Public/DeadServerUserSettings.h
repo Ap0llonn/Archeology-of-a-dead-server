@@ -40,6 +40,15 @@ public:
 	UPROPERTY(config)
 	float EffectsVolume = 1.f;
 
+	/** Hardcore mode: no hints. After the first shift the objective only says "Fix the issue". Change it with SetHardcore. */
+	UPROPERTY(config)
+	bool bHardcore = false;
+
+	/** Raised when bHardcore changes, so the objectives can follow at once, even mid-game. */
+	static FSimpleMulticastDelegate OnHardcoreChanged;
+
+	void SetHardcore(bool bValue);
+
 	virtual void SetToDefaults() override;
 
 	void SetMouseSensitivity(float Value) { MouseSensitivity = FMath::Clamp(Value, MinSensitivity, MaxSensitivity); }
