@@ -102,7 +102,13 @@ int32 UDeadServerUserSettings::RunFirstLaunchAutoDetect(bool bSave)
 	// About a second on a slow GPU, under the loading screen of the first map.
 	RunHardwareBenchmark();
 	UE_LOG(LogPlayerSettings, Log, TEXT("First launch benchmark: GPU %.1f, CPU %.1f"), LastGPUBenchmarkResult, LastCPUBenchmarkResult);
-	const int32 Level = ApplyAutoQuality(LastGPUBenchmarkResult, LastCPUBenchmarkResult);
+	float GPUScore = LastGPUBenchmarkResult;
+#if PLATFORM_MAC
+	// Metal's GPU timers make the score meaningless (346320 on an M6, where the engine expects about 100),
+	// so a Mac takes the fallback, Medium: about 10 to 15 ms of GPU time a frame there, against 13 to 25 ms at High.
+	GPUScore = 0.f;
+#endif
+	const int32 Level = ApplyAutoQuality(GPUScore, LastCPUBenchmarkResult);
 	if (bSave)
 	{
 		SaveSettings();
