@@ -20,6 +20,12 @@ public:
 	/** The text of the note with this inventory id; empty if there is none. */
 	FText FindText(FName ItemId) const;
 
+	/**
+	 * A note's face is a widget drawn into a texture. Seen notes redraw it every frame by default (about 24 notes
+	 * in the office), though the text never moves; once a second is plenty.
+	 */
+	static constexpr float NoteRedrawSeconds = 1.f;
+
 	/** Returns false if the actor is not a note. */
 	static bool ReadNote(const AActor& Actor, FName& OutItemId, FText& OutText);
 

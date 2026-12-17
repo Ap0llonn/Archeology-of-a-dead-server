@@ -1,5 +1,6 @@
 #include "DocumentSubsystem.h"
 
+#include "Components/WidgetComponent.h"
 #include "EngineUtils.h"
 #include "UObject/UnrealType.h"
 
@@ -18,6 +19,15 @@ void UDocumentSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 		if (ReadNote(**It, Id, Text))
 		{
 			Texts.Add(Id, Text);
+			TInlineComponentArray<UWidgetComponent*> Faces(*It);
+			for (UWidgetComponent* Face : Faces)
+			{
+				// 0 means every frame; a note set to a slower rate in its Blueprint keeps it.
+				if (Face->GetRedrawTime() <= 0.f)
+				{
+					Face->SetRedrawTime(NoteRedrawSeconds);
+				}
+			}
 		}
 	}
 }
