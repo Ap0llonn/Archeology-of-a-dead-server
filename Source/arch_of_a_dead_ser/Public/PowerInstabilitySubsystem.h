@@ -77,6 +77,8 @@ private:
 	TArray<FTick> Ticks;
 	bool bActive = false;
 	bool bTicksSilenced = false;
+	/** The volume scale last sent to the clocks: each change queues work on the audio thread, so only changes go. */
+	float SentTickScale = -1.f;
 	float SurgeSeconds = 0.f;
 	float SurgeElapsed = 0.f;
 

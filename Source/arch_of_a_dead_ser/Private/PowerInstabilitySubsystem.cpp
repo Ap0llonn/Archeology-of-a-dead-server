@@ -104,6 +104,7 @@ void UPowerInstabilitySubsystem::OnWorldBeginPlay(UWorld& InWorld)
 			}
 		});
 	}
+	SentTickScale = -1.f;
 	UpdateTickVolume();
 	UE_LOG(LogPowerInstability, Display, TEXT("%d clocks ticking."), Ticks.Num());
 }
@@ -116,6 +117,12 @@ void UPowerInstabilitySubsystem::UpdateTickVolume()
 		return;
 	}
 	const float Scale = bTicksSilenced ? 0.f : ComputeTickVolumeScale(Clock->GetPreciseMinuteOfDay());
+	// Steps under 0.2% of full volume are inaudible; this runs every frame.
+	if (SentTickScale >= 0.f && FMath::Abs(Scale - SentTickScale) < 0.002f && (Scale > 0.f || SentTickScale == 0.f))
+	{
+		return;
+	}
+	SentTickScale = Scale;
 	for (const FTick& Tick : Ticks)
 	{
 		if (UAudioComponent* Audio = Tick.Audio.Get())
