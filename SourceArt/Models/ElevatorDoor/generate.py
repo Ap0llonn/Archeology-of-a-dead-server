@@ -42,9 +42,9 @@ SILL_D = WALL_T + 0.075       # sill runs under the doors
 
 # name: [linear colour, metallic, roughness, emissive strength]
 MATS = {
-    "Steel":     [(0.62, 0.62, 0.63), 1.0, 0.32, 0],   # brushed stainless
-    "DoorSteel": [(0.56, 0.57, 0.58), 1.0, 0.28, 0],
-    "Aluminium": [(0.50, 0.50, 0.50), 1.0, 0.55, 0],   # sill
+    "Steel":     [(0.70, 0.70, 0.71), 1.0, 0.24, 0],   # satin stainless frame
+    "DoorSteel": [(0.54, 0.55, 0.57), 1.0, 0.34, 0],   # brushed stainless doors
+    "Aluminium": [(0.40, 0.40, 0.41), 1.0, 0.50, 0],   # sill
     "Dark":      [(0.015, 0.015, 0.017), 0.0, 0.6, 0],  # grooves, shadow gaps
     "Rubber":    [(0.02, 0.02, 0.02), 0.0, 0.85, 0],
     "Glass":     [(0.004, 0.004, 0.005), 0.0, 0.08, 0],  # black display glass

@@ -48,15 +48,61 @@ def colour(m, c, prop, y):
     mel.connect_material_property(e, "", prop)
 
 
+# Brushed grain for the stainless parts: local-space noise (moves with a sliding door) stretched along Z
+# (fine across, long streaks up and down) that varies colour and roughness.
+# name: [grain scale across (1/cm), along Z (1/cm), colour low/high, roughness low/high]
+BRUSHED = {
+    "Steel":     [1.2, 0.006, 0.94, 1.04, 0.18, 0.30],
+    "DoorSteel": [2.0, 0.004, 0.88, 1.06, 0.26, 0.44],
+    "Aluminium": [1.5, 0.01, 0.90, 1.05, 0.42, 0.58],
+}
+
+
+def brushed(m, c, g):
+    sx, sz, c0, c1, r0, r1 = g
+    wp = mel.create_material_expression(m, unreal.MaterialExpressionLocalPosition, -1200, 0)
+    k = mel.create_material_expression(m, unreal.MaterialExpressionConstant3Vector, -1200, 150)
+    k.set_editor_property("constant", unreal.LinearColor(sx, sx, sz, 1))
+    mul = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -1000, 50)
+    mel.connect_material_expressions(wp, "", mul, "A")
+    mel.connect_material_expressions(k, "", mul, "B")
+    n = mel.create_material_expression(m, unreal.MaterialExpressionNoise, -800, 50)
+    n.set_editor_property("scale", 1.0)
+    n.set_editor_property("levels", 3)
+    n.set_editor_property("output_min", 0.0)
+    n.set_editor_property("output_max", 1.0)
+    mel.connect_material_expressions(mul, "", n, "Position")
+    for (a, b, prop, y) in (([x * c0 for x in c], [x * c1 for x in c], P.MP_BASE_COLOR, 0),
+                            (r0, r1, P.MP_ROUGHNESS, 300)):
+        lo = mel.create_material_expression(m, unreal.MaterialExpressionConstant3Vector if isinstance(a, list)
+                                            else unreal.MaterialExpressionConstant, -600, y)
+        hi = mel.create_material_expression(m, unreal.MaterialExpressionConstant3Vector if isinstance(b, list)
+                                            else unreal.MaterialExpressionConstant, -600, y + 100)
+        if isinstance(a, list):
+            lo.set_editor_property("constant", unreal.LinearColor(a[0], a[1], a[2], 1))
+            hi.set_editor_property("constant", unreal.LinearColor(b[0], b[1], b[2], 1))
+        else:
+            lo.set_editor_property("r", a)
+            hi.set_editor_property("r", b)
+        lerp = mel.create_material_expression(m, unreal.MaterialExpressionLinearInterpolate, -400, y)
+        mel.connect_material_expressions(lo, "", lerp, "A")
+        mel.connect_material_expressions(hi, "", lerp, "B")
+        mel.connect_material_expressions(n, "", lerp, "Alpha")
+        mel.connect_material_property(lerp, "", prop)
+
+
 for name, spec in json.load(open(os.path.join(SRC, "materials.json"))).items():
     m = material("M_ElevatorDoor_" + name)
     c = spec[0]
     if len(spec) > 4:
         m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
         scalar(m, spec[4], P.MP_OPACITY, 600)
-    colour(m, c, P.MP_BASE_COLOR, 0)
     scalar(m, spec[1], P.MP_METALLIC, 150)
-    scalar(m, spec[2], P.MP_ROUGHNESS, 300)
+    if name in BRUSHED:
+        brushed(m, c, BRUSHED[name])
+    else:
+        colour(m, c, P.MP_BASE_COLOR, 0)
+        scalar(m, spec[2], P.MP_ROUGHNESS, 300)
     if len(spec) > 3 and spec[3]:
         colour(m, [x * spec[3] for x in c], P.MP_EMISSIVE_COLOR, 450)
     mel.recompile_material(m)
