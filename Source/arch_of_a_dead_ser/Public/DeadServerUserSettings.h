@@ -61,4 +61,40 @@ public:
 
 	/** Puts the volumes on the audio device that plays WorldContext's world. Called when each level starts too. */
 	void ApplyVolumes(const UObject* WorldContext) const;
+
+	/**
+	 * First launch: the engine starts a fresh install at Epic, which a low-end PC (GTX 1050 Ti, integrated graphics)
+	 * runs at a few frames a second. A short hardware benchmark picks Low, Medium or High instead.
+	 * Synth benchmark scores: 100 is the engine's reference PC; a GTX 1050 Ti scores roughly 100 to 150.
+	 * The engine's own thresholds (18, 42, 115) would give that card Epic, so the project's are higher.
+	 */
+	static constexpr float AutoMediumGPUScore = 180.f;
+	static constexpr float AutoHighGPUScore = 330.f;
+	/** A slow CPU (old dual or quad core) stays at Low or Medium: shadows and view distance cost it draw calls. */
+	static constexpr float AutoMediumCPUScore = 40.f;
+	static constexpr float AutoHighCPUScore = 80.f;
+	/** Epic costs about 2.5 ms more than High for little gain in the office, so it is never picked for the player. */
+	static constexpr int32 AutoMaxLevel = 2;
+	/** A failed benchmark (score 0, no GPU timer) gives Medium. */
+	static constexpr int32 AutoFallbackLevel = 1;
+	/** A fresh install caps the frame rate here, so the menu does not run the GPU flat out. 0 is no cap. */
+	static constexpr float AutoFrameRateLimit = 120.f;
+
+	/** True only on a fresh install: never benchmarked, no quality the player saved, and a real renderer. */
+	static bool ShouldAutoDetect(float LastGPUBenchmarkScore, bool bHasSavedQuality, bool bCanRender);
+
+	/** One overall quality level (0 Low to AutoMaxLevel) for these benchmark scores, never Custom. */
+	static int32 ChooseAutoQuality(float GPUScore, float CPUScore);
+
+	/** True if GameUserSettings.ini already holds a quality level, chosen by the player or by an earlier detect. */
+	static bool HasSavedQuality();
+
+	/**
+	 * Runs the benchmark and applies the level it picks, if ShouldAutoDetect allows it. bSave false keeps the
+	 * player's settings file untouched (tests). Returns the level applied, or -1 if nothing was done.
+	 */
+	int32 RunFirstLaunchAutoDetect(bool bSave);
+
+	/** Applies an auto-detected level for these scores: quality, frame cap, and the scores so it never runs again. */
+	int32 ApplyAutoQuality(float GPUScore, float CPUScore);
 };

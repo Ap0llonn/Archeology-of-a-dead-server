@@ -95,4 +95,37 @@ bool FPlayerSettingsDifficultyTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPlayerSettingsAutoDetectTest, "ArchDeadServer.Settings.AutoDetect",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FPlayerSettingsAutoDetectTest::RunTest(const FString&)
+{
+	using S = UDeadServerUserSettings;
+	TestTrue(TEXT("Fresh install detects"), S::ShouldAutoDetect(-1.f, false, true));
+	TestFalse(TEXT("A saved quality is never overridden"), S::ShouldAutoDetect(-1.f, true, true));
+	TestFalse(TEXT("Benchmarked once, never again"), S::ShouldAutoDetect(0.f, false, true));
+	TestFalse(TEXT("No renderer, no benchmark"), S::ShouldAutoDetect(-1.f, false, false));
+
+	TestEqual(TEXT("GTX 1050 Ti class GPU gets Low"), S::ChooseAutoQuality(130.f, 150.f), 0);
+	TestEqual(TEXT("Mid-range GPU gets Medium"), S::ChooseAutoQuality(250.f, 150.f), 1);
+	TestEqual(TEXT("Fast GPU gets High, never Epic"), S::ChooseAutoQuality(2000.f, 500.f), 2);
+	TestEqual(TEXT("Failed benchmark gets Medium"), S::ChooseAutoQuality(0.f, 0.f), S::AutoFallbackLevel);
+	TestEqual(TEXT("Slow CPU holds a fast GPU at Low"), S::ChooseAutoQuality(2000.f, 30.f), 0);
+	TestEqual(TEXT("No CPU score leaves the GPU to decide"), S::ChooseAutoQuality(2000.f, 0.f), 2);
+	for (const float Score : { 0.f, 50.f, 179.f, 180.f, 329.f, 330.f, 10000.f })
+	{
+		TestNotEqual(FString::Printf(TEXT("Score %.0f is a named preset, not Custom"), Score),
+			USettingsWidget::QualityName(S::ChooseAutoQuality(Score, 100.f)).ToString(), FString(TEXT("Custom")));
+	}
+
+	// In the editor and under automation the benchmark never runs, so the player's quality is left alone.
+	if (S* Settings = S::Get())
+	{
+		const float Was = Settings->GetLastGPUBenchmarkResult();
+		TestEqual(TEXT("No benchmark under automation"), Settings->RunFirstLaunchAutoDetect(false), -1);
+		TestEqual(TEXT("Score untouched"), Settings->GetLastGPUBenchmarkResult(), Was);
+	}
+	return true;
+}
+
 #endif

@@ -1,6 +1,9 @@
 #include "DeadServerUserSettings.h"
 
 #include "Engine/Engine.h"
+#include "Misc/App.h"
+#include "Misc/ConfigCacheIni.h"
+#include "Scalability.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundClass.h"
 #include "Sound/SoundMix.h"
@@ -62,4 +65,66 @@ void UDeadServerUserSettings::ApplyVolumes(const UObject* WorldContext) const
 	UGameplayStatics::SetBaseSoundMix(WorldContext, Mix);
 	UGameplayStatics::SetSoundMixClassOverride(WorldContext, Mix, Music, Master * FMath::Clamp(MusicVolume, 0.f, 1.f), 1.f, 0.f, false);
 	UGameplayStatics::SetSoundMixClassOverride(WorldContext, Mix, Effects, Master * FMath::Clamp(EffectsVolume, 0.f, 1.f), 1.f, 0.f, false);
+}
+
+bool UDeadServerUserSettings::ShouldAutoDetect(float LastGPUBenchmarkScore, bool bHasSavedQuality, bool bCanRender)
+{
+	// SetToDefaults puts -1 in the score; any run, even a failed one, leaves 0 or more.
+	return bCanRender && !bHasSavedQuality && LastGPUBenchmarkScore < 0.f;
+}
+
+int32 UDeadServerUserSettings::ChooseAutoQuality(float GPUScore, float CPUScore)
+{
+	if (GPUScore <= 0.f)
+	{
+		return AutoFallbackLevel;
+	}
+	const int32 GPULevel = GPUScore >= AutoHighGPUScore ? 2 : (GPUScore >= AutoMediumGPUScore ? 1 : 0);
+	// No CPU score (0) does not hold the level back: the GPU decides.
+	const int32 CPULevel = CPUScore <= 0.f ? 2 : (CPUScore >= AutoHighCPUScore ? 2 : (CPUScore >= AutoMediumCPUScore ? 1 : 0));
+	return FMath::Clamp(FMath::Min(GPULevel, CPULevel), 0, AutoMaxLevel);
+}
+
+bool UDeadServerUserSettings::HasSavedQuality()
+{
+	// Scalability::SaveState writes this section; it is missing until the player saves settings once.
+	FString Value;
+	return GConfig && GConfig->GetString(TEXT("ScalabilityGroups"), TEXT("sg.ShadowQuality"), Value, GGameUserSettingsIni);
+}
+
+int32 UDeadServerUserSettings::RunFirstLaunchAutoDetect(bool bSave)
+{
+	const bool bCanRender = FApp::CanEverRender() && !GUsingNullRHI && !GIsEditor && !IsRunningCommandlet() && !GIsAutomationTesting;
+	if (!ShouldAutoDetect(LastGPUBenchmarkResult, HasSavedQuality(), bCanRender))
+	{
+		return -1;
+	}
+	// About a second on a slow GPU, under the loading screen of the first map.
+	RunHardwareBenchmark();
+	UE_LOG(LogPlayerSettings, Log, TEXT("First launch benchmark: GPU %.1f, CPU %.1f"), LastGPUBenchmarkResult, LastCPUBenchmarkResult);
+	const int32 Level = ApplyAutoQuality(LastGPUBenchmarkResult, LastCPUBenchmarkResult);
+	if (bSave)
+	{
+		SaveSettings();
+	}
+	return Level;
+}
+
+int32 UDeadServerUserSettings::ApplyAutoQuality(float GPUScore, float CPUScore)
+{
+	const int32 Level = ChooseAutoQuality(GPUScore, CPUScore);
+	// One overall level, so the settings screen shows LOW, MEDIUM or HIGH rather than CUSTOM.
+	SetOverallScalabilityLevel(Level);
+	LastGPUBenchmarkResult = FMath::Max(GPUScore, 0.f);
+	LastCPUBenchmarkResult = FMath::Max(CPUScore, 0.f);
+	if (GetFrameRateLimit() <= 0.f)
+	{
+		SetFrameRateLimit(AutoFrameRateLimit);
+	}
+	// ApplyNonResolutionSettings sets the quality only once the engine has finished starting, which is after
+	// the game instance (and this first-launch check) is created, so set it here too.
+	Scalability::SetQualityLevels(ScalabilityQuality);
+	ApplyNonResolutionSettings();
+	UE_LOG(LogPlayerSettings, Log, TEXT("First launch quality: %d"), Level);
+	return Level;
 }
