@@ -27,6 +27,8 @@ namespace TerminalOsTests
 				State->AddTag(TerminalTestData::Tag(TEXT("Incident.Test.Terminal")));
 			}
 			Term = NewObject<UTerminalOsComponent>();
+			// The player's own Hardcore setting must not change the result.
+			Term->SetHardcoreForTest(false);
 			Term->InitializeForTest(TerminalTestData::MakeTestCommandTable(), TerminalTestData::MakeTestHostTable(), State);
 		}
 
@@ -168,6 +170,34 @@ bool FTerminalHelpListsOnlyDiscoveredTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("ls"), Out.Contains(TEXT("ls")));
 	TestTrue(TEXT("closing"), Out.Contains(TEXT("Other commands may work if you know them.")));
 	TestFalse(TEXT("undiscovered"), Out.Contains(TEXT("connect legacy01")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTerminalHardcoreHidesCommandsTest, "ArchDeadServer.Terminal.HardcoreHidesCommands", TerminalOsTests::Flags)
+bool FTerminalHardcoreHidesCommandsTest::RunTest(const FString& Parameters)
+{
+	TerminalOsTests::FFixture F;
+	TestTrue(TEXT("notebook listed in normal mode"), F.Term->GetNotebook().Num() > 0);
+	int32 NotebookChanges = 0;
+	F.Term->OnNotebookChangedNative.AddLambda([&NotebookChanges]() { ++NotebookChanges; });
+	F.Term->SetHardcoreForTest(true);
+	TestTrue(TEXT("notebook refreshed"), NotebookChanges > 0);
+	TestEqual(TEXT("no notebook in hardcore"), F.Term->GetNotebook().Num(), 0);
+
+	const int32 Before = F.Term->GetTranscript().Num();
+	F.Term->SubmitInput(TEXT("help"));
+	FString Out;
+	for (int32 i = Before; i < F.Term->GetTranscript().Num(); ++i)
+	{
+		Out += F.Term->GetTranscript()[i].Text.ToString() + TEXT("\n");
+	}
+	TestFalse(TEXT("no ls in help"), Out.Contains(TEXT("ls")));
+	TestTrue(TEXT("hardcore help"), Out.Contains(TEXT("Hardcore mode")));
+
+	F.Term->SubmitInput(TEXT("nonsense"));
+	TestEqual(TEXT("no help hint"), F.LastText(), FString(TEXT("Command not recognized.")));
+	F.Term->SubmitInput(TEXT("ls"));
+	TestNotEqual(TEXT("commands still work"), F.LastText(), FString(TEXT("Command not recognized.")));
 	return true;
 }
 

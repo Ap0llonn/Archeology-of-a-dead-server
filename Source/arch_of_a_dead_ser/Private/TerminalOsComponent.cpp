@@ -1,6 +1,7 @@
 #include "TerminalOsComponent.h"
 
 #include "ContentTypes.h"
+#include "DeadServerUserSettings.h"
 #include "Engine/DataTable.h"
 #include "Engine/GameInstance.h"
 #include "InvestigationStateSubsystem.h"
@@ -19,6 +20,8 @@ void UTerminalOsComponent::BeginPlay()
 	Bind(UInvestigationStateSubsystem::Get(this));
 	ListenToBroadcasts(UTerminalBroadcastSubsystem::Get(this));
 	UseMaintenance(UMaintenanceRebootSubsystem::Get(this));
+	// Switching hardcore mid-game hides or brings back the notebook at once.
+	HardcoreHandle = UDeadServerUserSettings::OnHardcoreChanged.AddWeakLambda(this, [this]() { BroadcastNotebook(); });
 	Boot();
 }
 
@@ -26,6 +29,8 @@ void UTerminalOsComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	Unbind();
 	StopListeningToBroadcasts();
+	UDeadServerUserSettings::OnHardcoreChanged.Remove(HardcoreHandle);
+	HardcoreHandle.Reset();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -35,6 +40,22 @@ void UTerminalOsComponent::InitializeForTest(UDataTable* InCommands, UDataTable*
 	Hosts = InHosts;
 	Bind(InState);
 	Boot();
+}
+
+void UTerminalOsComponent::SetHardcoreForTest(bool bValue)
+{
+	HardcoreOverride = bValue;
+	BroadcastNotebook();
+}
+
+bool UTerminalOsComponent::IsHardcore() const
+{
+	if (HardcoreOverride.IsSet())
+	{
+		return HardcoreOverride.GetValue();
+	}
+	const UDeadServerUserSettings* Settings = UDeadServerUserSettings::Get();
+	return Settings && Settings->bHardcore;
 }
 
 void UTerminalOsComponent::Bind(UInvestigationStateSubsystem* InState)
@@ -197,7 +218,7 @@ FString UTerminalOsComponent::GetPrompt() const
 
 TArray<FTerminalNotebookEntry> UTerminalOsComponent::GetNotebook() const
 {
-	if (!State)
+	if (!State || IsHardcore())
 	{
 		return {};
 	}
@@ -325,7 +346,11 @@ void UTerminalOsComponent::SubmitInput(const FString& Raw)
 		State->AddTag(bAlt && Row->AltReachesTag.IsValid() ? Row->AltReachesTag : Row->ReachesTag);
 	}
 
-	if (Norm == TEXT("help"))
+	if (Norm == TEXT("help") && IsHardcore())
+	{
+		AddLine(TEXT("Hardcore mode: no command list. Find the commands yourself."), ETerminalLineKind::Output);
+	}
+	else if (Norm == TEXT("help"))
 	{
 		for (const FTerminalNotebookEntry& Entry : GetNotebook())
 		{
@@ -377,7 +402,8 @@ void UTerminalOsComponent::SubmitInput(const FString& Raw)
 	}
 	else
 	{
-		AddLine(TEXT("Command not recognized. Type 'help' to see available commands."), ETerminalLineKind::Error);
+		AddLine(IsHardcore() ? TEXT("Command not recognized.") : TEXT("Command not recognized. Type 'help' to see available commands."),
+			ETerminalLineKind::Error);
 	}
 	BroadcastTranscript();
 }

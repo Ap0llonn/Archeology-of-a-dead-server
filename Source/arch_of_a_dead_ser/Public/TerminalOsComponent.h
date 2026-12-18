@@ -41,8 +41,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Terminal")
 	void SubmitInput(const FString& Raw);
 
+	/** The commands the player has found. Empty in hardcore mode, where 'help' and the notebook list nothing. */
 	UFUNCTION(BlueprintPure, Category = "Terminal")
 	TArray<FTerminalNotebookEntry> GetNotebook() const;
+
+	/** Hardcore mode (Settings > Hardcore mode, or the Hardcore difficulty): the terminal shows no list of commands. */
+	UFUNCTION(BlueprintPure, Category = "Terminal")
+	bool IsHardcore() const;
 
 	UFUNCTION(BlueprintPure, Category = "Terminal")
 	const TArray<FTerminalLine>& GetTranscript() const { return Transcript; }
@@ -66,6 +71,9 @@ public:
 	FSimpleMulticastDelegate OnNotebookChangedNative;
 
 	void InitializeForTest(UDataTable* InCommands, UDataTable* InHosts, UInvestigationStateSubsystem* InState);
+
+	/** Tests set hardcore here so the player's own setting does not change their result. */
+	void SetHardcoreForTest(bool bValue);
 
 	/** Receive wall messages from this broadcast channel. BeginPlay uses the world's; tests pass their own. */
 	void ListenToBroadcasts(UTerminalBroadcastSubsystem* InBroadcasts);
@@ -111,4 +119,7 @@ private:
 	FDelegateHandle BroadcastHandle;
 
 	TWeakObjectPtr<UMaintenanceRebootSubsystem> Maintenance;
+
+	TOptional<bool> HardcoreOverride;
+	FDelegateHandle HardcoreHandle;
 };
